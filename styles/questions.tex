@@ -1,0 +1,40 @@
+% 正文疑问标记与附录详解环境。
+\newcommand{\questionref}[2][附录详解]{%
+  \textsuperscript{\hyperref[appq:#2]{\textcolor{BlockOrange}{[#1]}}}%
+  \label{origin:#2}%
+}
+
+\newcommand{\originref}[1]{%
+  \par\smallskip
+  \noindent\textcolor{BlockIndigo}{\textbf{正文位置：}}%
+  \hyperref[#1]{返回相关正文}%
+  \par\smallskip
+}
+
+\newenvironment{appendixanswer}[2]{%
+  \section{#1}%
+  \label{appq:#2}%
+  \begin{tcolorbox}[
+    textbook side block,
+    borderline west={2.2pt}{0pt}{BlockOrange},
+    colback=BlockOrangeBg,
+    fonttitle=\bfseries,
+    title={读者疑问详解}
+  ]%
+}{%
+  \end{tcolorbox}%
+}
+
+\newenvironment{mathfoundation}[2]{%
+  \section{#1}%
+  \label{appq:#2}%
+  \begin{tcolorbox}[
+    textbook side block,
+    borderline west={2.2pt}{0pt}{BlockBlue},
+    colback=BlockBlueBg,
+    fonttitle=\bfseries,
+    title={数学基础补充}
+  ]%
+}{%
+  \end{tcolorbox}%
+}

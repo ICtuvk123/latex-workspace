@@ -1,0 +1,48 @@
+% 参考 ElegantBook 的结构色与双栏目录思路，保留当前项目自身的设计系统。
+\setcounter{tocdepth}{2}
+\setlength{\columnsep}{2.2em}
+\setlength{\columnseprule}{0pt}
+
+\titlecontents{chapter}
+  [0pt]
+  {\addvspace{0.85em}\bfseries\color{BlockIndigo}}
+  {%
+    \colorbox{BlockIndigo}{%
+      \makebox[2.15em][c]{\color{white}\thecontentslabel}}%
+    \hspace{0.65em}%
+  }
+  {}
+  {\hfill\color{BlockIndigo}\bfseries\contentspage}
+
+\titlecontents{section}
+  [1.1em]
+  {\addvspace{0.25em}\small}
+  {\color{BlockBlue}\bfseries\contentslabel{2.3em}}
+  {\hspace*{-2.3em}}
+  {\titlerule*[0.55em]{.}\,\color{BlockBlue}\contentspage}
+
+\titlecontents{subsection}
+  [3.4em]
+  {\footnotesize\color{black!72}}
+  {\color{BlockTeal}\contentslabel{2.8em}}
+  {\hspace*{-2.8em}}
+  {\titlerule*[0.65em]{.}\,\color{black!62}\contentspage}
+
+\makeatletter
+\renewcommand{\tableofcontents}{%
+  \clearpage
+  \chapter*{\contentsname}
+  \vspace{-0.8em}
+  \begin{center}
+    {\color{BlockIndigo}\rule{0.16\textwidth}{1.2pt}}\hspace{0.8em}
+    {\small\color{black!58}全书知识结构}\hspace{0.8em}
+    {\color{BlockIndigo}\rule{0.16\textwidth}{1.2pt}}
+  \end{center}
+  \vspace{0.8em}
+  \begin{multicols}{2}
+    \raggedcolumns
+    \@starttoc{toc}
+  \end{multicols}
+  \clearpage
+}
+\makeatother

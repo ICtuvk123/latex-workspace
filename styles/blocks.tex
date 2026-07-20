@@ -1,0 +1,107 @@
+\definecolor{BlockBlue}{HTML}{2563A6}
+\definecolor{BlockBlueBg}{HTML}{EFF6FF}
+\definecolor{BlockPurple}{HTML}{6D4AA2}
+\definecolor{BlockPurpleBg}{HTML}{F5F1FA}
+\definecolor{BlockGreen}{HTML}{287A55}
+\definecolor{BlockGreenBg}{HTML}{EFF8F3}
+\definecolor{BlockCyan}{HTML}{167C80}
+\definecolor{BlockCyanBg}{HTML}{EFF9F9}
+\definecolor{BlockOrange}{HTML}{A85D12}
+\definecolor{BlockOrangeBg}{HTML}{FFF7ED}
+\definecolor{BlockTeal}{HTML}{116B73}
+\definecolor{BlockTealBg}{HTML}{EDF8F8}
+\definecolor{BlockRed}{HTML}{A33A3A}
+\definecolor{BlockRedBg}{HTML}{FFF2F2}
+\definecolor{BlockIndigo}{HTML}{46558C}
+\definecolor{BlockIndigoBg}{HTML}{F2F4FA}
+
+\tcbset{
+  textbook block/.style={
+    enhanced,
+    breakable,
+    boxrule=0.7pt,
+    arc=1.5mm,
+    left=2mm,
+    right=2mm,
+    top=1.5mm,
+    bottom=1.5mm,
+    before skip=8pt,
+    after skip=8pt
+  },
+  textbook side block/.style={
+    textbook block,
+    boxrule=0pt,
+    frame hidden
+  }
+}
+
+\tcolorboxenvironment{definition}{
+  textbook block,
+  colframe=BlockBlue,
+  colback=BlockBlueBg
+}
+\tcolorboxenvironment{theorem}{
+  textbook block,
+  colframe=BlockPurple,
+  colback=BlockPurpleBg
+}
+\tcolorboxenvironment{proposition}{
+  textbook block,
+  colframe=BlockPurple,
+  colback=BlockPurpleBg
+}
+\tcolorboxenvironment{lemma}{
+  textbook block,
+  colframe=BlockPurple,
+  colback=BlockPurpleBg
+}
+\tcolorboxenvironment{proof}{
+  textbook side block,
+  borderline west={2.2pt}{0pt}{BlockGreen},
+  colback=BlockGreenBg
+}
+\tcolorboxenvironment{example}{
+  textbook block,
+  colframe=BlockCyan,
+  colback=BlockCyanBg
+}
+\tcolorboxenvironment{remark}{
+  textbook side block,
+  borderline west={2.2pt}{0pt}{BlockIndigo},
+  colback=BlockIndigoBg
+}
+
+\newtcolorbox{implementationbox}[1][实现与张量流]{
+  textbook side block,
+  borderline west={2.2pt}{0pt}{BlockTeal},
+  colback=BlockTealBg,
+  fonttitle=\bfseries,
+  title={#1}
+}
+\newtcolorbox{algorithmbox}[1][算法]{
+  textbook block,
+  colframe=BlockOrange,
+  colback=BlockOrangeBg,
+  colbacktitle=BlockOrange!16,
+  fonttitle=\bfseries,
+  coltitle=black,
+  title={#1}
+}
+\newtcolorbox{warningbox}[1][限制与警告]{
+  textbook block,
+  colframe=BlockRed,
+  colback=BlockRedBg,
+  colbacktitle=BlockRed!13,
+  fonttitle=\bfseries,
+  coltitle=black,
+  title={#1}
+}
+\newtcolorbox{summarybox}[1][本节要点]{
+  textbook block,
+  colframe=BlockIndigo,
+  colback=BlockIndigoBg,
+  colbacktitle=BlockIndigo!12,
+  fonttitle=\bfseries,
+  coltitle=black,
+  title={#1}
+}

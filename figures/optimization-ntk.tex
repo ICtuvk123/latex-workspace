@@ -1,0 +1,148 @@
+% 第二章：优化、梯度流与 NTK
+\newcommand{\ntkfigure}[3]{%
+  \begin{figure}[htbp]\centering
+  #1
+  \caption{#2}\label{fig:#3}
+  \end{figure}%
+}
+
+\newcommand{\figNTKRoute}{\ntkfigure{%
+\begin{tikzpicture}[node distance=7mm and 18mm]
+\node[process node] (ls) {最小二乘};
+\node[process node,below=of ls] (gf) {梯度流};
+\node[process node,below=of gf] (lin) {初始化处线性化};
+\node[result node,below=of lin] (ntk) {NTK 动力学};
+\node[control node,right=of gf] (wide) {宽网络\\参数移动小};
+\draw[flow] (ls)--(gf);\draw[flow] (gf)--(lin);\draw[flow] (lin)--(ntk);
+\draw[optional flow] (wide)--(lin);
+\end{tikzpicture}}{从凸优化走向 NTK 理论的路线。最小二乘给出固定特征矩阵下的残差流；NTK 分析以神经网络雅可比重复同一代数。}{ntk-route}}
+
+\newcommand{\figNTKSpectrum}{\ntkfigure{%
+\begin{tikzpicture}
+\begin{axis}[textbook axis,xlabel={时间 \(t\)},ylabel={风险 \(R(t)\)},domain=0:4,samples=80,legend pos=north east]
+\addplot[very thick,BlockGreen]{exp(-1.6*x)};\addlegendentry{较大谱隙}
+\addplot[very thick,BlockOrange,dashed]{exp(-.38*x)};\addlegendentry{较小谱隙}
+\end{axis}\end{tikzpicture}}{最小正特征值控制最慢残差方向；谱隙越大，风险衰减越快。}{ntk-spectrum}}
+
+\newcommand{\figParameterPrediction}{\ntkfigure{%
+\begin{tikzpicture}[x=1cm,y=1cm]
+\draw[->] (0,0)--(4,0) node[right]{参数方向 1};\draw[->] (0,0)--(0,3) node[above]{参数方向 2};
+\draw[very thick,BlockPurple] (.5,.5)..controls(1.1,2.5)and(2.4,.7)..(3.4,2.2);
+\node[tiny label] at(.7,.25){\(w(0)\)};\node[tiny label] at(3.5,2.5){\(w(t)\)};
+\draw[->] (5,0)--(9,0) node[right]{\(z_1\)};\draw[->] (5,0)--(5,3) node[above]{\(z_2\)};
+\node[data node] (z0) at(8.2,2.4){\(z(0)\)};\node[result node] (y) at(6.1,.7){\(y\)};
+\draw[flow] (z0)--node[above,sloped,font=\scriptsize]{风险下降}(y);
+\end{tikzpicture}}{参数空间与预测空间。NTK 通过有限训练预测所满足的常微分方程研究非凸参数轨迹。}{parameter-prediction}}
+
+\newcommand{\figLeastSquaresGeometry}{\ntkfigure{%
+\begin{tikzpicture}
+\foreach \a/\b in {2.8/1.7,2.1/1.25,1.4/.8,.7/.4}\draw[BlockBlue] (0,0) ellipse (\a cm and \b cm);
+\node[result node] at(0,0){\(x^\star\)};
+\draw[flow] (2.6,1.8)..controls(1.8,1.3)and(1.2,.4)..(.35,.15);
+\end{tikzpicture}}{最小二乘几何。强凸时等高线为椭圆碗，梯度下降趋向唯一极小点。}{least-squares-geometry}}
+
+\newcommand{\figGramMatrix}{\ntkfigure{%
+\begin{tikzpicture}[node distance=18mm]
+\node[tensor node] (a) {\(\displaystyle A=\begin{bmatrix}a_{11}&a_{12}&a_{13}\\a_{21}&a_{22}&a_{23}\\a_{31}&a_{32}&a_{33}\end{bmatrix}\)};
+\node[tensor node,right=of a] (k) {\(\displaystyle AA^\mathsf T=\begin{bmatrix}k_{11}&k_{12}&k_{13}\\k_{21}&k_{22}&k_{23}\\k_{31}&k_{32}&k_{33}\end{bmatrix}\)};
+\node[result node,right=of k] (e) {特征值\\决定速度};
+\draw[flow] (a)--node[above,font=\scriptsize]{Gram}(k);\draw[flow](k)--(e);
+\end{tikzpicture}}{最小二乘 Gram 矩阵。最小特征值决定最慢残差方向。}{least-squares-gram}}
+
+\newcommand{\figOptimizerPaths}{\ntkfigure{%
+\begin{tikzpicture}
+\draw[->] (0,0)--(7,0) node[right]{\(w_1\)};\draw[->] (0,0)--(0,4) node[above]{\(w_2\)};
+\node[result node] (s) at(5.5,2){\(w^\star\)};
+\draw[very thick,BlockBlue] (.4,3.5)--(1.5,2.8)--(2.2,2.9)--(3.2,2.2)--(s);\node at(1,3.8){GD};
+\draw[very thick,BlockPurple,dashed] (2,3.7)..controls(4,3.3)and(4.5,2.3)..(s);\node at(2.3,3.9){AGD};
+\draw[very thick,BlockOrange] (.5,.7)--(1.2,1.4)--(1.7,.8)--(2.4,1.7)--(3.1,1.3)--(s);\node at(.7,.4){SGD};
+\end{tikzpicture}}{不同优化方法的路径可能不同；在非凸过参数化模型中，它们也可能到达不同终点。}{optimizer-paths}}
+
+\newcommand{\figNonconvexLandscape}{\ntkfigure{%
+\begin{tikzpicture}\begin{axis}[textbook axis,xlabel={参数方向},ylabel={损失},domain=-3.2:3.2,samples=150,xtick=\empty,ytick=\empty]
+\addplot[very thick,BlockRed]{.07*x^4-.45*x^2+.16*x+1.25};
+\node[tiny label] at(axis cs:-1.7,.7){局部极小};\node[tiny label] at(axis cs:.15,1.3){鞍状区域};
+\end{axis}\end{tikzpicture}}{非凸目标的示意图。梯度法容易执行，却难以在一般情形下作全局分析。}{nonconvex-landscape}}
+
+\newcommand{\figInterpolationManifold}{\ntkfigure{%
+\begin{tikzpicture}
+\draw[->] (0,0)--(7,0) node[right]{\(w_1\)};\draw[->] (0,0)--(0,4) node[above]{\(w_2\)};
+\draw[very thick,BlockGreen] (.6,1)..controls(2,3.5)and(4.7,.2)..(6.4,3);
+\foreach \x/\y/\n in {1.2/1.8/A,3.2/2/B,5.4/2/C}\node[data node] at(\x,\y){\(w_{\n}\)};
+\node[tiny label] at(3.5,.55){零训练风险流形};
+\end{tikzpicture}}{过参数化模型中的插值：许多不同参数都能精确拟合训练标签。}{interpolation-manifold}}
+
+\newcommand{\figSharpFlat}{\ntkfigure{%
+\begin{tikzpicture}\begin{axis}[textbook axis,xlabel={参数方向},ylabel={损失},domain=-4:4,samples=120,xtick=\empty,ytick=\empty]
+\addplot[very thick,BlockRed,domain=-3.6:-.4]{3*(x+2)^2+.2};
+\addplot[very thick,BlockBlue,domain=.2:3.8]{.25*(x-2)^2+.2};
+\node at(axis cs:-2,.6){尖锐};\node at(axis cs:2,.6){平坦};
+\end{axis}\end{tikzpicture}}{尖锐极小值与平坦极小值。终点重要，选择终点的路径同样重要。}{sharp-flat}}
+
+\newcommand{\figLazyFeature}{\ntkfigure{%
+\begin{tikzpicture}[node distance=17mm]
+\node[process node] (l) {惰性训练 / NTK\\切线特征近乎固定};
+\node[control node,right=of l] (s) {参数运动\\与缩放};
+\node[result node,right=of s] (f) {特征学习\\内部表示改变};
+\draw[<->,thick,BlockIndigo] (l)--(s);\draw[<->,thick,BlockIndigo] (s)--(f);
+\end{tikzpicture}}{核学习与特征学习之间的张力。NTK 研究切线特征近乎固定的区域。}{lazy-feature}}
+
+\newcommand{\figTangentLinearization}{\ntkfigure{%
+\begin{tikzpicture}\begin{axis}[textbook axis,xlabel={参数 \(w\)},ylabel={\(f(w)\)},domain=-2.2:2.2,samples=100,xtick=\empty,ytick=\empty]
+\addplot[very thick,BlockPurple]{.18*x^3+.35*x+1.2};
+\addplot[very thick,BlockOrange,dashed]{.89*x+1.2};
+\addplot[only marks,mark=*,BlockBlue] coordinates{(0,1.2)};
+\node at(axis cs:.2,.8){\(w_0\)};
+\end{axis}\end{tikzpicture}}{初始化处的线性化。惰性训练在 \(w_0\) 附近用切线模型近似网络。}{tangent-linearization}}
+
+\newcommand{\figEmpiricalGram}{\ntkfigure{%
+\begin{tikzpicture}[node distance=10mm]
+\matrix (m) [matrix of nodes,ampersand replacement=\&,nodes={data node,minimum width=14mm},row sep=3mm]
+  {\(x_1\)\&\(\nabla f_1\)\\\(x_2\)\&\(\nabla f_2\)\\\(x_3\)\&\(\nabla f_3\)\\\(x_4\)\&\(\nabla f_4\)\\};
+\node[control node,right=of m] (ip) {两两内积};
+\node[tensor node,right=of ip] (k) {\(K_0=J_0J_0^\mathsf T\)};
+\draw[flow](m)--(ip);\draw[flow](ip)--(k);
+\end{tikzpicture}}{经验 NTK 是 Gram 矩阵，其元素是训练样本参数梯度之间的内积。}{empirical-gram}}
+
+\newcommand{\figGPNTKLimits}{\ntkfigure{%
+\begin{tikzpicture}[node distance=10mm and 20mm]
+\node[process node] (n) {随机宽网络};
+\node[result node,below left=of n] (gp) {高斯过程极限\\初始化函数分布};
+\node[result node,below right=of n] (ntk) {确定性 NTK 极限\\梯度训练动力学};
+\draw[flow](n)--node[left,font=\scriptsize]{输出}(gp);\draw[flow](n)--node[right,font=\scriptsize]{梯度}(ntk);
+\end{tikzpicture}}{适当宽度与缩放下，随机网络同时产生高斯过程输出极限和确定性切线核极限。}{gp-ntk-limits}}
+
+\newcommand{\figBootstrapNTK}{\ntkfigure{%
+\begin{tikzpicture}
+\node[control node] (w) at(0,2.2) {大宽度与适当缩放};
+\node[result node] (k0) at(4.2,2.2) {\(K_0\) 正定};
+\node[result node] (risk) at(4.2,0) {风险指数衰减};
+\node[process node] (move) at(0,0) {参数移动小};
+\node[process node] (stable) at(2.1,-1.5) {核保持良态};
+\draw[flow](w)--(k0);\draw[flow](k0)--(risk);\draw[flow](risk)--(move);
+\draw[flow](move)--(stable);\draw[flow](stable)--(risk);
+\end{tikzpicture}}{惰性训练证明的自举闭环：核稳定推出小运动，小运动与宽度再保证核稳定。}{bootstrap-ntk}}
+
+\newcommand{\figRandomFeatures}{\ntkfigure{%
+\begin{tikzpicture}[node distance=7mm and 16mm]
+\node[data node] (x) {\(x\)};
+\foreach \i in {1,...,5}\node[process node,minimum width=9mm,right=of x,yshift={(\i-3)*8mm}] (h\i) {\(\sigma\)};
+\node[result node,right=35mm of x] (f) {\(f(x)\)};
+\foreach \i in {1,...,5}{\draw[flow](x)--(h\i);\draw[flow](h\i)--(f);}
+\node[tiny label,below=15mm of x,xshift=20mm]{固定随机隐藏层；仅训练 \(a_r\)};
+\end{tikzpicture}}{随机特征模型。隐藏特征只采样一次并保持固定，因此关于输出权重的优化是线性的。}{random-features}}
+
+\newcommand{\figWidthDuplication}{\ntkfigure{%
+\begin{tikzpicture}[node distance=8mm and 20mm]
+\node[process node] (f) {网络 \(f\)};
+\node[process node,right=of f,yshift=7mm] (c1) {副本 \(f\)};
+\node[process node,right=of f,yshift=-7mm] (c2) {副本 \(f\)};
+\node[result node,right=of c1,yshift=-7mm] (wide) {更宽模型\\平均更多切线特征};
+\draw[flow](f)--(c1);\draw[flow](f)--(c2);\draw[flow](c1)--(wide);\draw[flow](c2)--(wide);
+\end{tikzpicture}}{宽度可理解为复制与平均：更宽网络提供更多近似独立的切线特征。}{width-duplication}}
+
+\newcommand{\figKernelResidual}{\ntkfigure{%
+\begin{tikzpicture}\begin{axis}[textbook axis,xlabel={时间 \(t\)},ylabel={残差范数},domain=0:5,samples=80,legend pos=north east]
+\addplot[very thick,BlockGreen]{exp(-1.1*x)};\addlegendentry{良态核}
+\addplot[very thick,BlockRed,dashed]{exp(-.22*x)};\addlegendentry{病态核}
+\end{axis}\end{tikzpicture}}{核梯度流中的残差衰减。良态核快速消除各残差分量，病态核则存在缓慢方向。}{kernel-residual}}

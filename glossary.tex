@@ -1,0 +1,48 @@
+% 全书统一术语。正文首次使用时调用相应命令。
+\newcommand{\TermApproximation}{逼近（approximation）}
+\newcommand{\TermUniversalApproximation}{通用逼近（universal approximation）}
+\newcommand{\TermBarron}{Barron 理论（Barron theory）}
+\newcommand{\TermPopulationRisk}{总体风险（population risk）}
+\newcommand{\TermEmpiricalRisk}{经验风险（empirical risk）}
+\newcommand{\TermRealizable}{可实现模型（realizable model）}
+\newcommand{\TermRidgeFunction}{脊函数（ridge function）}
+\newcommand{\TermCurseDimensionality}{维数灾难（curse of dimensionality）}
+\newcommand{\TermRandomFeatures}{随机特征（random features）}
+\newcommand{\TermNeuralTangentKernel}{神经切线核（neural tangent kernel, NTK）}
+\newcommand{\TermGradientFlow}{梯度流（gradient flow）}
+\newcommand{\TermLazyTraining}{惰性训练（lazy training）}
+\newcommand{\TermTangentFeature}{切线特征（tangent feature）}
+\newcommand{\TermAdaGrad}{AdaGrad（adaptive gradient）}
+\newcommand{\TermAdam}{Adam（adaptive moment estimation）}
+\newcommand{\TermAdamW}{AdamW（decoupled weight decay Adam）}
+\newcommand{\TermPreconditioner}{预条件器（preconditioner）}
+\newcommand{\TermImplicitRegularization}{隐式正则化（implicit regularization）}
+\newcommand{\TermMirrorDescent}{镜像下降（mirror descent）}
+\newcommand{\TermBregmanDivergence}{Bregman 散度（Bregman divergence）}
+\newcommand{\TermMaximumMargin}{最大间隔（maximum margin）}
+
+\newcommand{\printtermglossary}{%
+\begin{description}[style=nextline,leftmargin=3.2cm]
+  \item[逼近] approximation；用模型类中的函数接近给定目标函数。
+  \item[通用逼近] universal approximation；模型类在指定函数空间与范数下稠密。
+  \item[Barron 理论] Barron theory；用加权频谱矩和脊特征积分研究浅层网络的定量逼近。
+  \item[总体风险] population risk；损失对未知数据分布的期望。
+  \item[经验风险] empirical risk；损失在有限训练样本上的平均。
+  \item[可实现模型] realizable model；目标函数属于预先指定的假设类。
+  \item[脊函数] ridge function；仅通过一个线性投影依赖多维输入的函数。
+  \item[维数灾难] curse of dimensionality；资源需求随环境维数呈指数增长的现象。
+  \item[随机特征] random features；采样并固定非线性特征、再学习线性输出层的方法。
+  \item[神经切线核] neural tangent kernel, NTK；由网络参数梯度内积形成、控制预测空间训练动力学的核。
+  \item[梯度流] gradient flow；梯度下降在步长趋于零时得到的连续时间常微分方程。
+  \item[惰性训练] lazy training；参数仅在初始化附近小幅移动、切线特征近乎不变的训练区域。
+  \item[切线特征] tangent feature；网络输出对全部参数的梯度向量。
+  \item[AdaGrad] adaptive gradient；用累计逐坐标平方梯度构造数据依赖学习率的方法。
+  \item[Adam] adaptive moment estimation；结合指数一阶矩和逐坐标二阶矩归一化的优化器。
+  \item[AdamW] decoupled weight decay Adam；把乘法权重衰减从自适应梯度路径中分离的 Adam。
+  \item[预条件器] preconditioner；在梯度更新前旋转或缩放方向、从而改变局部几何的矩阵。
+  \item[隐式正则化] implicit regularization；由算法、初始化、参数化和路径诱导的选解偏好。
+  \item[镜像下降] mirror descent；用 Bregman 散度替代欧氏距离限制单步移动的下降法。
+  \item[Bregman 散度] Bregman divergence；凸函数值与其一阶切线近似之间的差。
+  \item[最大间隔] maximum margin；在归一化分类器中最大化最近样本到决策边界距离的原则。
+\end{description}
+}

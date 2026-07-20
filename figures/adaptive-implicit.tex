@@ -1,0 +1,54 @@
+% 第三、四章的概念图。每个宏对应原材料中的一幅图。
+\newcommand{\fourstagefigure}[6]{%
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[node distance=9mm and 13mm]
+\node[data node] (a) {#1};
+\node[process node,right=of a] (b) {#2};
+\node[process node,right=of b] (c) {#3};
+\node[result node,right=of c] (d) {#4};
+\draw[flow](a)--(b);\draw[flow](b)--(c);\draw[flow](c)--(d);
+\end{tikzpicture}
+\caption{#5}\label{fig:#6}
+\end{figure}}
+
+\newcommand{\OptFigOne}{\fourstagefigure{梯度}{几何}{统计记忆}{系统成本}{自适应优化同时连接参数空间几何、随机梯度统计和大模型训练成本。}{opt-geometry-statistics}}
+\newcommand{\OptFigTwo}{\fourstagefigure{NTK 动力学}{预条件动力学}{优化器路径}{隐式偏置}{自适应优化位于训练动力学与隐式正则化之间。}{opt-chapter-bridge}}
+\newcommand{\OptFigThree}{\fourstagefigure{\(g_t\)}{\(P_tg_t\)}{方向旋转/缩放}{新下降方向}{预条件器改变局部最速下降方向。}{preconditioner-direction}}
+\newcommand{\OptFigFour}{\fourstagefigure{度量}{噪声统计}{状态}{计算成本}{现代优化器位于几何、统计和系统约束的交点。}{optimizer-three-axes}}
+\newcommand{\OptFigFive}{\fourstagefigure{历史梯度}{平方累积}{坐标尺度}{未来步长}{自适应方法使用梯度历史决定后续的坐标尺度。}{history-step-size}}
+\newcommand{\OptFigSix}{\fourstagefigure{坐标 \(j\)}{\(s_{t,j}\)}{\(\sqrt{s_{t,j}}\)}{\(\eta_{t,j}^{\rm eff}\)}{AdaGrad 为不同坐标分配不同的有效步长。}{adagrad-coordinate-rate}}
+\newcommand{\OptFigSeven}{\fourstagefigure{早期度量}{梯度累积}{椭圆伸缩}{适应后度量}{AdaGrad 范数随梯度累积而改变。}{adagrad-metric}}
+\newcommand{\OptFigEight}{\fourstagefigure{高频噪声特征}{平方梯度大}{步长减小}{抑制噪声}{稀有预测特征可保留较大的有效步长。}{rare-feature}}
+\newcommand{\OptFigNine}{\fourstagefigure{旧梯度}{AdaGrad 全保留}{Adam 指数遗忘}{有限记忆}{Adam 指数遗忘旧梯度，而 AdaGrad 持续累积。}{adam-memory}}
+\newcommand{\OptFigTen}{\fourstagefigure{\(\widehat v_{t,j}\)}{RMS 尺度}{取倒数}{有效学习率}{Adam 的坐标有效学习率与估计 RMS 尺度成反比。}{adam-effective-rate}}
+\newcommand{\OptFigEleven}{\fourstagefigure{Adam \(v_t\)}{非单调分母}{运行最大值}{AMSGrad}{AMSGrad 用单调二阶矩上界避免有效步长突然增大。}{amsgrad-repair}}
+\newcommand{\OptFigTwelve}{\fourstagefigure{自适应梯度步}{独立衰减步}{组合}{AdamW}{AdamW 将损失梯度路径与权重衰减路径分离。}{adamw-decoupling}}
+\newcommand{\OptFigThirteen}{\fourstagefigure{同一初始化}{SGD}{Adam/AdaGrad}{不同插值解}{不同优化器可在相同训练损失下选择不同插值解。}{optimizer-interpolants}}
+\newcommand{\OptFigFourteen}{\fourstagefigure{稳定特征}{自适应缩放}{捷径特征}{测试差异}{坐标自适应是否有益取决于坐标与稳定预测结构的对齐。}{adaptivity-generalization}}
+\newcommand{\OptFigFifteen}{\fourstagefigure{\((a,w)\)}{\((ca,w/c)\)}{同一 ReLU 函数}{不同优化行为}{尺度等价参数可表示相同函数，却诱导不同的优化器状态。}{scale-equivalence}}
+\newcommand{\OptFigSixteen}{\fourstagefigure{同一目标}{欧氏度量}{自适应度量}{不同流}{改变度量会改变连续时间优化轨迹。}{metric-flow}}
+\newcommand{\OptFigSeventeen}{\fourstagefigure{嵌入}{注意力/MLP}{归一化参数}{AdamW}{Transformer 参数组具有异质梯度尺度。}{transformer-groups}}
+\newcommand{\OptFigEighteen}{\fourstagefigure{\(W_Q,W_K\)}{共享块统计}{较少学习率状态}{Adam-mini}{结构化共享有效学习率可减少优化器状态。}{adam-mini}}
+\newcommand{\OptFigNineteen}{\fourstagefigure{矩阵 \(V\)}{行统计 \(R\)}{列统计 \(C\)}{\(RC^\mathsf T/\bar R\)}{Adafactor 用行列统计近似完整二阶矩张量。}{adafactor}}
+\newcommand{\OptFigTwenty}{\fourstagefigure{梯度矩阵}{低秩投影}{子空间状态}{恢复更新}{低秩方法在梯度子空间中保存优化器状态。}{galore}}
+\newcommand{\OptFigTwentyOne}{\fourstagefigure{曲率估计}{坐标缩放}{裁剪}{Sophia}{Sophia 用廉价曲率代理缩放并裁剪更新。}{sophia}}
+\newcommand{\OptFigTwentyTwo}{\fourstagefigure{动量方向}{取符号}{压缩幅值}{Lion 更新}{符号动量保留粗略方向并舍弃部分幅值信息。}{lion}}
+\newcommand{\OptFigTwentyThree}{\fourstagefigure{手工日程}{内部平均}{自适应状态}{免日程方法}{免日程方法试图减少对手工衰减曲线的依赖。}{schedule-free}}
+\newcommand{\OptFigTwentyFour}{\fourstagefigure{对角 Adam}{矩阵预条件}{更丰富几何}{更高步成本}{矩阵预条件利用层结构，但每步计算和状态更昂贵。}{matrix-preconditioner}}
+\newcommand{\OptFigTwentyFive}{\fourstagefigure{快速记忆}{慢速记忆}{混合}{AdEMAMix}{长短动量记忆分别跟踪局部变化与长期稳定方向。}{ademamix}}
+\newcommand{\OptFigTwentySix}{\fourstagefigure{调参预算}{模型规模}{计算/内存口径}{公平结论}{优化器比较必须控制调参、规模与成本口径。}{optimizer-benchmark}}
+\newcommand{\OptFigTwentySeven}{\fourstagefigure{SGD}{AdaGrad}{AdamW}{现代前沿}{优化器前沿在隐式偏置与大模型约束下扩展经典路线。}{optimizer-frontier}}
+
+\newcommand{\BiasFigOne}{\fourstagefigure{零误差集合}{初始化}{参数化/算法}{选中一点}{插值留下解集合，优化路径从中选择一个点。}{implicit-selection}}
+\newcommand{\BiasFigTwo}{\fourstagefigure{\(w=g(\theta)\)}{\(\theta\) 中梯度流}{\(w\) 中诱导几何}{选定插值解}{坐标诱导几何，几何决定隐式偏置。}{implicit-principle}}
+\newcommand{\BiasFigThree}{\fourstagefigure{\(\operatorname{span}(A^\mathsf T)\)}{正交投影}{\(Ax=b\)}{最小 \(\ell_2\) 解}{最小范数插值解是仿射解集与行空间的交点。}{minimum-norm-geometry}}
+\newcommand{\BiasFigFour}{\fourstagefigure{岭惩罚 \(\lambda\)}{向原点收缩}{\(\lambda\downarrow0\)}{最小范数解}{消失岭正则是直接梯度流隐式 \(\ell_2\) 偏置的显式代理。}{vanishing-ridge}}
+\newcommand{\BiasFigFive}{\fourstagefigure{\(\ell_2\) 圆球}{仿射约束}{\(\ell_1\) 尖角}{稀疏接触点}{不同范数球与可行集首次接触的位置不同。}{norm-geometry}}
+\newcommand{\BiasFigSix}{\fourstagefigure{少数大坐标}{稀疏信号}{\(\ell_1\) 基追踪}{恢复}{基追踪利用 \(\ell_1\) 几何寻找稀疏可行点。}{sparse-signal}}
+\newcommand{\BiasFigSeven}{\fourstagefigure{\(x_1+2x_2=1\)}{\(\ell_2\) 解}{非负 \(\ell_1\) 解}{不同选点}{同一可行线段上的 \(\ell_2\) 与非负 \(\ell_1\) 解不同。}{toy-l1-l2}}
+\newcommand{\BiasFigEight}{\fourstagefigure{目标线性化}{距离惩罚}{折中最小化}{下一步}{梯度下降等价于线性化目标加二次移动惩罚。}{proximal-gd}}
+\newcommand{\BiasFigNine}{\fourstagefigure{\(\phi\)}{\(z\) 处切线}{在 \(x\) 处差值}{\(D_\phi(x,z)\)}{Bregman 散度是凸函数与其切线近似之间的竖直差。}{bregman-gap}}
+\newcommand{\BiasFigTen}{\fourstagefigure{可行集 \(Ax=b\)}{法向行空间}{KKT 条件}{Bregman 投影}{投影点处散度梯度垂直于仿射可行集。}{bregman-projection}}
+\newcommand{\BiasFigEleven}{\fourstagefigure{\(x=y^{\odot2}\)}{熵镜像流}{KL 投影}{小初始化 \(\ell_1\)}{平方参数化诱导熵几何，小初始化极限给出 \(\ell_1\) 选择。}{square-entropy}}
+\newcommand{\BiasFigTwelve}{\fourstagefigure{多种参数配置}{同一训练预测}{路径偏好}{选定预测器}{神经网络可用许多参数插值，隐式偏置研究路径选择。}{nn-interpolants}}
+\newcommand{\BiasFigThirteen}{\fourstagefigure{可分数据}{支持向量}{最大化间隔}{极限方向}{最大间隔分隔面最大化到最近样本的归一化距离。}{maximum-margin}}

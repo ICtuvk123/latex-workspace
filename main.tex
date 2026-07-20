@@ -1,0 +1,87 @@
+\documentclass[UTF8,11pt,openany]{ctexbook}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools,bm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{
+  arrows.meta,
+  positioning,
+  calc,
+  fit,
+  backgrounds,
+  shapes.geometric,
+  decorations.pathreplacing,
+  matrix
+}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{multicol}
+\usepackage{titletoc}
+\usepackage{hyperref}
+\usepackage[backend=biber,style=numeric,sorting=nyt]{biblatex}
+
+\geometry{a4paper,margin=2.5cm}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!55!black,
+  citecolor=green!40!black,
+  urlcolor=blue!65!black
+}
+\addbibresource{references.bib}
+\input{glossary.tex}
+
+\newtheorem{theorem}{定理}[section]
+\newtheorem{proposition}[theorem]{命题}
+\newtheorem{lemma}[theorem]{引理}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{定义}
+\newtheorem{example}[theorem]{例}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{注}
+
+\input{styles/blocks.tex}
+\input{styles/figures.tex}
+\input{styles/toc.tex}
+\input{styles/questions.tex}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ind}{\mathbf{1}}
+\newcommand{\norm}[1]{\left\lVert #1\right\rVert}
+\newcommand{\inner}[2]{\left\langle #1,#2\right\rangle}
+\DeclareMathOperator{\ReLU}{ReLU}
+\DeclareMathOperator{\conv}{conv}
+
+\input{figures/chapter-visuals.tex}
+\input{figures/optimization-ntk.tex}
+\input{figures/adaptive-implicit.tex}
+
+\title{深度学习理论\\[0.5em]\large 从数学基础到现代神经网络}
+\author{ICtuvk}
+\date{\today}
+
+\begin{document}
+
+\frontmatter
+\maketitle
+\input{chapters/00-preface.tex}
+\tableofcontents
+
+\mainmatter
+\input{chapters/01-universal-approximation.tex}
+\input{chapters/02-optimization-ntk.tex}
+\input{chapters/03-adaptive-optimizers.tex}
+\input{chapters/04-implicit-regularization.tex}
+
+\appendix
+\input{chapters/a-glossary.tex}
+\input{chapters/b-reader-questions.tex}
+
+\backmatter
+\printbibliography[heading=bibintoc,title={参考文献}]
+
+\end{document}

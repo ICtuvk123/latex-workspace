@@ -1,0 +1,43 @@
+\tikzset{
+  data node/.style={
+    ellipse,draw=BlockBlue,fill=BlockBlueBg,
+    minimum height=7mm,inner xsep=3mm,align=center,font=\small
+  },
+  process node/.style={
+    rounded corners=1.5mm,draw=BlockPurple,fill=BlockPurpleBg,
+    minimum height=8mm,minimum width=22mm,align=center,font=\small
+  },
+  result node/.style={
+    rounded corners=1.5mm,draw=BlockGreen,fill=BlockGreenBg,
+    minimum height=8mm,minimum width=22mm,align=center,font=\small
+  },
+  warning node/.style={
+    rounded corners=1.5mm,draw=BlockRed,fill=BlockRedBg,
+    minimum height=8mm,minimum width=22mm,align=center,font=\small
+  },
+  control node/.style={
+    rounded corners=1.5mm,draw=BlockOrange,fill=BlockOrangeBg,
+    minimum height=8mm,minimum width=22mm,align=center,font=\small
+  },
+  tensor node/.style={
+    rounded corners=1.2mm,draw=BlockTeal,fill=BlockTealBg,
+    minimum height=8mm,minimum width=24mm,align=center,font=\small
+  },
+  flow/.style={-{Latex[length=2.2mm]},thick,draw=BlockIndigo},
+  optional flow/.style={-{Latex[length=2.2mm]},thick,dashed,draw=BlockIndigo},
+  guide/.style={densely dashed,draw=gray!75},
+  tiny label/.style={font=\scriptsize,align=center}
+}
+
+\pgfplotsset{
+  textbook axis/.style={
+    width=.78\linewidth,
+    height=5.2cm,
+    axis lines=left,
+    tick label style={font=\scriptsize},
+    label style={font=\small},
+    legend style={font=\scriptsize,draw=none,fill=none},
+    grid=major,
+    grid style={draw=gray!18}
+  }
+}

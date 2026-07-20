@@ -1,0 +1,727 @@
+\chapter[通用逼近与 Barron 定理]{神经网络的通用逼近与 Barron 定理}
+\label{chap:universal-approximation}
+
+\begin{summarybox}[本章概览]
+本章研究神经网络理论中的逼近问题：给定目标函数，网络类能否表示它，
+以及达到给定误差需要多少隐藏单元。通用逼近给出定性稠密性，
+多维局部构造揭示维数灾难，Barron 理论则利用频谱结构得到
+平方 \(L^2\) 误差 \(O(k^{-1})\) 的宽度依赖。
+\end{summarybox}
+
+\section{问题边界：逼近只是学习理论的一部分}
+\label{sec:scope}
+
+监督学习从未知分布中取得有限样本，通过训练算法在模型类中选择预测函数。
+一个训练后的神经网络要在新样本上有效，至少需要同时满足三个条件：
+
+\begin{enumerate}[label=(\arabic*)]
+  \item \textbf{逼近：}模型类中存在总体风险较小的函数；
+  \item \textbf{优化：}训练算法能够找到经验目标足够小的参数；
+  \item \textbf{泛化：}根据有限样本选出的函数在未知总体上仍然有效。
+\end{enumerate}
+
+\TermApproximation 只研究第一项。它暂时忽略参数如何找到，也不讨论训练误差与测试误差
+之间的差距。这个分离使结论的逻辑边界更加清楚：如果模型类中根本不存在好函数，
+优化算法无论多强都无济于事；反过来，某个好函数的存在也不保证梯度下降能够找到它。
+
+本章比较两类结论。经典\TermUniversalApproximation 说明，只要允许宽度增长，
+浅层网络可以任意精确地逼近紧集上的连续函数
+\cite{cybenko1989approximation,hornik1991approximation}。
+这是一个定性的存在性结论。\TermBarron 则对具有特定频谱结构的函数给出定量结果：
+使用 \(k\) 个隐藏单元时，平方 \(L^2\) 逼近误差可以按 \(1/k\) 衰减
+\cite{barron1993universal}。二者回答的问题并不相同：
+\[
+\text{通用性：误差能否趋于零}
+\qquad\longrightarrow\qquad
+\text{定量逼近：达到误差所需的模型规模}.
+\]
+
+图 \ref{fig:theory-system} 把逼近问题放回完整学习系统中。它强调模型类、训练算法和
+未来表现是三个不同环节，因而需要不同理论工具。
+\figTheorySystem
+
+图 \ref{fig:approximation-scope} 进一步给出本章结论的边界：
+本章比较目标与网络类，不把存在性误读为训练或预测保证。
+\figApproximationScope
+
+\section{监督学习与逼近误差}
+\label{sec:learning}
+
+\subsection{数据、损失与风险}
+
+设未知数据分布为
+\(\mu\)，其定义在 \(\R^d\times\mathcal{Y}\) 上。训练集
+\[
+S=\{(x_i,y_i)\}_{i=1}^{n},
+\qquad (x_i,y_i)\overset{\mathrm{i.i.d.}}{\sim}\mu
+\]
+由独立同分布样本构成，其中 \(x_i\in\R^d\) 是特征，\(y_i\in\mathcal{Y}\)
+是标签或响应。独立同分布是用于分离训练样本和未来总体的数学假设，
+并不意味着现实数据一定严格服从简单生成过程。
+
+图 \ref{fig:sampling-feature} 左侧表示从未知总体取得有限观测，
+右侧表示特征映射改变几何表示的基本作用。
+\figSamplingAndFeatureMap
+
+\begin{definition}[总体风险与经验风险]
+给定损失函数 \(\ell(\widehat y,y)\)，预测函数 \(f\) 的\TermPopulationRisk 与
+\TermEmpiricalRisk 分别为
+\begin{align}
+R(f)
+  &=\E_{(x,y)\sim\mu}\!\left[\ell(f(x),y)\right],
+  \label{eq:population-risk}\\
+\widehat R_S(f)
+  &=\frac{1}{n}\sum_{i=1}^{n}\ell(f(x_i),y_i).
+  \label{eq:empirical-risk}
+\end{align}
+\end{definition}
+
+式 \eqref{eq:population-risk} 来自对未来随机样本损失取期望，是希望最小化但通常无法
+直接计算的理想目标。式 \eqref{eq:empirical-risk} 用样本均值替代总体期望，
+是训练时可计算的目标。每个样本的权重 \(1/n\) 使经验风险保持为平均损失，
+从而不会随数据量线性放大。
+
+回归常用平方损失
+\[
+\ell(\widehat y,y)=\frac12(y-\widehat y)^2.
+\]
+因子 \(1/2\) 不改变最优解，但能在求导时抵消平方产生的系数 \(2\)。
+二分类常用逻辑损失
+\[
+\ell(\widehat y,y)=\log\!\left(1+\exp(-y\widehat y)\right),
+\qquad y\in\{-1,+1\}.
+\]
+乘积 \(y\widehat y\) 是分类间隔：间隔增大时损失减小，符号错误时损失快速增加。
+
+\subsection{风险分解}
+
+令 \(\mathcal{F}\) 是选定的模型类，\(\widehat f\in\mathcal{F}\) 是训练算法的输出，
+\(f^\star\) 是理想总体预测器。加入并减去模型类中的最佳风险，可以得到恒等式
+\begin{equation}
+\begin{split}
+R(\widehat f)-R(f^\star)
+={}&
+\underbrace{R(\widehat f)-\inf_{f\in\mathcal{F}}R(f)}
+_{\text{优化与有限样本选择造成的误差}}\\
+&+
+\underbrace{\inf_{f\in\mathcal{F}}R(f)-R(f^\star)}
+_{\text{逼近误差}}.
+\end{split}
+\label{eq:risk-decomposition}
+\end{equation}
+
+式 \eqref{eq:risk-decomposition} 只是代数分解，不自动给出任何一项的上界。
+第一项还可进一步分为优化误差和泛化误差；第二项衡量目标与模型类之间的失配，
+是本章的研究对象。如果下确界没有被某个参数取到，分解仍然成立，
+但不能把 \(\inf\) 擅自改写成最小值。
+
+\begin{definition}[可实现模型与概率概念模型]
+\TermRealizable 假设存在已知假设类 \(\mathcal H\) 和
+\(f^\star\in\mathcal H\)，使得 \(y=f^\star(x)\)。
+较弱的含噪模型只要求
+\[
+\E[y\mid x]=f^\star(x).
+\]
+\end{definition}
+
+第二种假设允许标签含有条件均值为零的噪声。在平方损失下，
+\(\E[y\mid x]\) 正是逐点最优的总体预测器。现实模型往往是失配的：
+\(\mathcal F\) 中没有完全正确的函数，但可能存在足够接近的函数，
+因此定量逼近误差比“是否精确可实现”更有信息。
+
+\subsection{逼近范数决定结论含义}
+
+给定深度 \(L\)、宽度 \(m\) 的网络类 \(\mathcal F_{L,m}\) 和目标 \(g\)，
+抽象逼近问题是估计
+\[
+\inf_{f\in\mathcal F_{L,m}}\norm{f-g}.
+\]
+常用的两种范数为
+\[
+\norm{f-g}_{\infty,K}
+=\sup_{x\in K}|f(x)-g(x)|,
+\qquad
+\norm{f-g}_{L^2(\mu)}^2
+=\int |f(x)-g(x)|^2\,d\mu(x).
+\]
+一致范数要求紧集 \(K\) 上每一点都准确；\(L^2(\mu)\) 只控制分布加权的平均平方误差。
+因此，一个函数可以有很小的 \(L^2(\mu)\) 误差，却在低概率区域表现很差。
+后文的通用逼近定理采用一致范数，而 Barron 定理采用平方 \(L^2\) 误差，
+比较收敛率时必须保留这一区别。
+
+\section{神经网络函数类}
+\label{sec:network}
+
+\subsection{深层网络与浅层脊函数}
+
+令 \(n_0=d\)，深度为 \(L\) 的前馈网络逐层计算
+\begin{align}
+h_0&=x,\\
+z_\ell&=W_\ell h_{\ell-1}+b_\ell,
+&h_\ell&=\sigma_\ell(z_\ell),
+\qquad \ell=1,\ldots,L,
+\label{eq:deep-network}
+\end{align}
+其中 \(W_\ell\in\R^{n_\ell\times n_{\ell-1}}\)，
+\(b_\ell\in\R^{n_\ell}\)，激活函数逐坐标作用。仿射映射负责混合上一层特征，
+非线性负责打破“仿射映射复合后仍为仿射映射”的封闭性。
+
+本章重点研究含一个隐藏层的标量输出网络
+\begin{equation}
+f_m(x)=\sum_{j=1}^{m}a_j
+\sigma\!\left(\inner{w_j}{x}+b_j\right).
+\label{eq:shallow-network}
+\end{equation}
+每个隐藏单元只通过投影 \(\inner{w_j}{x}\) 观察输入，
+因此 \(\sigma(\inner{w_j}{x}+b_j)\) 称为\TermRidgeFunction。
+向量 \(w_j\) 决定方向，偏置 \(b_j\) 平移激活边界，
+输出系数 \(a_j\) 控制该特征的符号和幅值，宽度 \(m\) 决定可叠加的脊特征数量。
+
+图 \ref{fig:network-architecture} 同时展示了式 \eqref{eq:shallow-network}
+的计算依赖与批处理形状。
+\figNetworkArchitecture
+
+\subsection{激活函数与几何}
+
+常见激活包括
+\[
+\ReLU(t)=\max\{t,0\},\qquad
+s(t)=\frac{1}{1+e^{-t}},\qquad
+H(t)=\ind_{\{t\ge 0\}},\qquad
+c(t)=\cos t.
+\]
+阈值函数适合构造分段常数近似；陡峭 sigmoid 可以逼近阈值；
+ReLU 产生连续的分段线性函数；余弦函数把网络表示与傅里叶分析连接起来。
+
+若所有激活均为恒等映射，则
+\[
+W_2(W_1x+b_1)+b_2=(W_2W_1)x+(W_2b_1+b_2),
+\]
+仍然是仿射函数。增加这样的“线性层”不会增加非线性表达能力。
+对于 ReLU，单个超平面 \(\inner w x+b=0\) 把输入空间分为两个仿射区域；
+浅层求和组合多个折点，深层复合则继续细分并重用中间特征。
+
+图 \ref{fig:activations} 比较三种激活的局部几何，
+图 \ref{fig:relu-regions} 则展示多个 ReLU 折点叠加后的分段线性结构。
+\figActivations
+\figReluRegions
+
+\subsection{实现中的张量流}
+
+对于批量输入，式 \eqref{eq:shallow-network} 的数学对象与实现张量对应如下：
+\begin{implementationbox}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+步骤 & 操作 & 张量形状\\
+\midrule
+输入 & \(X\) & \([B,D]\)\\
+隐藏层预激活 & \(Z=XW^\mathsf{T}+\bm 1b^\mathsf{T}\)
+  & \([B,M]\)\\
+隐藏特征 & \(H=\sigma(Z)\) & \([B,M]\)\\
+输出 & \(\widehat y=Ha\) & \([B,1]\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{implementationbox}
+这里 \(B\) 是批大小，\(D=d\) 是输入维数，\(M=m\) 是隐藏单元数。
+参数形状为 \(W\in\R^{M\times D}\)、\(b\in\R^M\)、\(a\in\R^{M\times1}\)。
+偏置 \(b\) 沿批维广播。一次前向传播的主计算量为 \(O(BDM)\)，
+隐藏激活占用 \(O(BM)\) 内存。该张量流说明，理论中的“增加宽度 \(m\)”
+在实现中就是增加特征矩阵的第二个轴。
+
+\section{通用逼近}
+\label{sec:universal}
+
+\subsection{形式化定义}
+
+\begin{definition}[通用逼近器]
+设 \(K\subset\R^d\) 为紧集，\(\mathcal F\subset C(K)\)。
+若对每个 \(g\in C(K)\) 和任意 \(\varepsilon>0\)，都存在
+\(f\in\mathcal F\) 使
+\[
+\sup_{x\in K}|f(x)-g(x)|\le\varepsilon,
+\]
+则称 \(\mathcal F\) 是 \(C(K)\) 中的一致\TermUniversalApproximation。
+\end{definition}
+
+该定义等价于说 \(\mathcal F\) 在一致范数下的闭包等于 \(C(K)\)。
+紧性保证连续函数一致连续，使“足够细的局部划分产生足够小误差”成为可能。
+结论允许网络规模依赖于 \(g\) 和 \(\varepsilon\)；
+它并未声称一个固定宽度可以同时逼近所有目标。
+
+\begin{theorem}[Stone--Weierstrass]
+\label{thm:stone-weierstrass}
+设 \(K\) 是紧集，\(\mathcal A\subset C(K)\) 是包含常数且能分离点的子代数：
+对任意 \(x\ne y\)，存在 \(h\in\mathcal A\) 使 \(h(x)\ne h(y)\)。
+则 \(\mathcal A\) 在 \(C(K)\) 的一致范数下稠密。
+\end{theorem}
+
+定理 \ref{thm:stone-weierstrass} 不是专属于神经网络的结论，
+而是一个表达能力模板：简单函数若能通过代数运算形成足够丰富的类，
+就能逼近任意连续函数。神经网络通常通过脊函数的分离性质或显式局部构造证明稠密性，
+而不是对固定宽度网络直接验证子代数条件。
+
+\begin{theorem}[单隐藏层通用逼近]
+\label{thm:shallow-universal}
+设 \(\sigma:\R\to\R\) 连续且不是多项式。对任意紧集
+\(K\subset\R^d\)，当 \(m\to\infty\) 时，
+\[
+\mathcal F_m=
+\left\{
+x\mapsto\sum_{j=1}^{m}a_j
+\sigma(\inner{w_j}{x}+b_j)
+\right\}
+\]
+的并在 \(C(K)\) 中稠密。
+\end{theorem}
+
+非多项式条件排除了一个根本限制：若激活是固定次数多项式，
+固定深度网络仍属于次数受控的多项式类，不能形成所需的全部连续函数。
+定理 \ref{thm:shallow-universal} 说明浅层架构不存在定性的表达障碍，
+但没有给出宽度 \(m\) 关于维数 \(d\) 和误差 \(\varepsilon\) 的有效上界
+\cite{leshhno1993multilayer}。
+
+\subsection{一维构造：用增量存储函数}
+
+一维情形能直接展示隐藏单元如何构造局部近似。
+设 \(g:[0,1]\to\R\) 为 \(\rho\)-Lipschitz 函数，即
+\[
+|g(x)-g(y)|\le \rho|x-y|.
+\]
+取网格 \(0=x_0<x_1<\cdots<x_m=1\)，使最大网格宽度不超过
+\(\varepsilon/\rho\)。
+
+\begin{proposition}[Lipschitz 阶梯逼近]
+\label{prop:step}
+使用阈值激活 \(H(t)=\ind_{\{t\ge0\}}\)，函数
+\begin{equation}
+\widetilde g(x)
+=g(0)+\sum_{i=1}^{m-1}
+\bigl(g(x_i)-g(x_{i-1})\bigr)H(x-x_i)
+\label{eq:step-approx}
+\end{equation}
+满足
+\[
+\sup_{x\in[0,1]}|g(x)-\widetilde g(x)|\le\varepsilon,
+\qquad
+m\le\left\lceil\frac{\rho}{\varepsilon}\right\rceil+1.
+\]
+\end{proposition}
+
+\begin{proof}
+当 \(x\in[x_r,x_{r+1})\) 时，只有 \(i\le r\) 的阈值单元被激活。
+式 \eqref{eq:step-approx} 的增量和发生望远镜消去：
+\[
+\widetilde g(x)
+=g(0)+\sum_{i=1}^{r}\bigl(g(x_i)-g(x_{i-1})\bigr)
+=g(x_r).
+\]
+因此 Lipschitz 条件把网格距离转化为函数误差：
+\[
+|g(x)-\widetilde g(x)|
+=|g(x)-g(x_r)|
+\le\rho|x-x_r|
+\le\varepsilon.
+\]
+\end{proof}
+
+常数项 \(g(0)\) 设置初始高度，每个输出系数记录相邻网格值的增量，
+阈值单元则决定何时把该增量加入输出。证明不仅说明“存在近似”，
+还解释了参数如何编码函数。用陡峭 sigmoid 代替 \(H\) 可得到平滑近似；
+ReLU 则通过折线斜率的增量构造分段线性近似。
+
+图 \ref{fig:step-approximation} 把命题 \ref{prop:step} 的构造画成目标曲线与
+阶梯代理之间的局部比较。
+\figStepApproximation
+
+\subsection{多维网格与维数灾难}
+
+设 \(g:[0,1]^d\to\R\) 一致连续。选择 \(\delta>0\)，使
+\[
+\norm{x-y}_\infty\le\delta
+\quad\Longrightarrow\quad
+|g(x)-g(y)|\le\varepsilon.
+\]
+把每个坐标轴切成边长至多 \(\delta\) 的区间，会得到约
+\(\delta^{-d}\) 个矩形单元。在每个单元中固定取一点 \(x_i\)，
+并令局部常数近似为 \(g(x_i)\)，即可由一致连续性得到一致误差不超过
+\(\varepsilon\)。
+
+如果 \(g\) 是 \(\rho\)-Lipschitz 函数，可取
+\(\delta\asymp\varepsilon/\rho\)，所需单元数量为
+\begin{equation}
+N_{\mathrm{grid}}
+\asymp
+\left(\frac{\rho}{\varepsilon}\right)^d.
+\label{eq:curse}
+\end{equation}
+式 \eqref{eq:curse} 中指数 \(d\) 来自每个坐标轴都必须独立细分。
+这就是\TermCurseDimensionality：对任意连续或 Lipschitz 目标，
+局部查表式逼近的规模随环境维数指数增长。巧妙地把矩形局部函数改写成脊函数之和，
+并不会消除矩形数量本身的指数成本。
+
+通用逼近因而只是一项表达能力的最低检查。它不保证网络较小，
+不保证参数数值稳定，不保证训练可行，也不保证有限样本泛化。
+要得到更友好的高维速率，必须加入傅里叶衰减、低维流形、稀疏性、
+组合结构等额外假设。
+
+图 \ref{fig:grid-curse} 将单个局部单元和总单元数的指数增长放在同一视图中。
+\figGridCurse
+
+\begin{warningbox}[通用性不等于高效性]
+通用逼近只说明宽度增长后误差可以趋于零。若构造仍需
+\((\rho/\varepsilon)^d\) 个局部单元，它在高维中可能没有实际规模意义。
+\end{warningbox}
+
+\section{Barron 理论：利用频谱结构}
+\label{sec:barron}
+
+\subsection{从波形分解到频谱}
+
+傅里叶分析的基本想法是：把一个复杂函数看成许多简单波形的叠加。
+例如在一维中，\(\cos(2\pi \omega x)\) 的频率是 \(|\omega|\)；
+\(|\omega|\) 越大，波形在同样长度的区间内振荡得越快。
+利用欧拉公式
+\[
+e^{2\pi i\omega x}
+=\cos(2\pi\omega x)+i\sin(2\pi\omega x),
+\qquad i^2=-1,
+\]
+可以用一个复指数同时记录余弦和正弦。这里的复数只是一种方便的记账工具；
+当 \(f\) 为实函数时，正、负频率相互配对，最后重建出的 \(f(x)\) 仍为实数。
+
+在 \(d\) 维中，标量乘积
+\[
+\inner{\omega}{x}=\omega_1x_1+\cdots+\omega_dx_d
+\]
+把 \(x\in\R^d\) 投影到频率向量 \(\omega\) 的方向。因此
+\(e^{2\pi i\inner{\omega}{x}}\) 是沿 \(\omega\) 方向振荡的平面波：
+\(\omega/\norm{\omega}_2\) 给出方向，\(\norm{\omega}_2\) 给出振荡快慢。
+
+\begin{summarybox}[先读懂两个公式]
+傅里叶变换回答“函数 \(f\) 中含有多少频率 \(\omega\)”；
+其结果 \(\widehat f(\omega)\) 称为频谱。傅里叶反演则把所有频率的波形
+按 \(\widehat f(\omega)\) 给出的权重重新叠加，恢复原函数。
+可以把二者理解为
+\[
+f(x)
+\ \xrightarrow{\text{分解}}\ 
+\widehat f(\omega)
+\ \xrightarrow{\text{重建}}\ 
+f(x).
+\]
+变量 \(x\) 表示“在哪里观察函数”，变量 \(\omega\) 表示“检查哪一种振荡”。
+\end{summarybox}
+
+作为直觉例子，缓慢变化的函数主要含低频成分，带有尖锐边缘或快速起伏的函数通常需要
+更多高频成分。下文的 Barron 半范数正是对这些频率成分计费，并让高频成分承担
+更大的权重。掌握这一分解—重建图景已足以理解后续论证；严格的傅里叶反演条件
+属于实分析或调和分析的内容，这里只在需要时注明。
+
+\subsection{傅里叶表示与 Barron 半范数}
+
+对可积函数 \(f:\R^d\to\R\)，采用傅里叶变换约定
+\begin{align}
+\widehat f(\omega)
+&=\int_{\R^d}e^{-2\pi i\inner{\omega}{x}}f(x)\,dx,
+\label{eq:fourier-transform}\\
+f(x)
+&=\int_{\R^d}e^{2\pi i\inner{\omega}{x}}
+\widehat f(\omega)\,d\omega,
+\label{eq:fourier-inverse}
+\end{align}
+其中反演公式要求满足相应的可积性或函数空间条件。
+频率向量 \(\omega\) 的方向描述振荡方向，\(\norm{\omega}_2\) 描述振荡尺度；
+远离原点的频谱质量对应更快的空间变化。
+
+\begin{definition}[Barron 半范数]
+\label{def:barron}
+定义加权频谱一阶矩
+\begin{equation}
+B(f)=\int_{\R^d}
+\norm{\omega}_2\,|\widehat f(\omega)|\,d\omega.
+\label{eq:barron-norm}
+\end{equation}
+满足 \(B(f)<\infty\) 的函数构成相应的 Barron 类。
+\end{definition}
+
+式 \eqref{eq:barron-norm} 来自对傅里叶质量按频率尺度加权：
+\(|\widehat f(\omega)|\) 衡量该频率成分的幅度，
+\(\norm{\omega}_2\) 使高频成分付出更大代价。
+在忽略傅里叶约定常数并满足适当正则性时，
+它与梯度傅里叶变换的 \(L^1\) 大小相关。
+这里使用“半范数”是因为常数等零频成分可能不被该权重控制，
+实际定理通常需单独处理偏置或低频项。
+
+图 \ref{fig:barron-spectrum} 直观显示式 \eqref{eq:barron-norm} 的加权作用：
+相同频谱质量若远离原点，会产生更大的 Barron 半范数。
+\figBarronSpectrum
+
+\subsection{定量逼近定理}
+
+\begin{theorem}[Barron 逼近]
+\label{thm:barron}
+设 \(K\subset\R^d\) 有界，\(\mu\) 是 \(K\) 上的概率测度，
+且 \(B(f)<\infty\)。在适当的脊特征表示和激活函数条件下，
+对每个 \(k\ge1\)，存在含 \(k\) 个隐藏单元的浅层网络
+\[
+f_k(x)=\sum_{j=1}^{k}a_j
+\sigma(\inner{w_j}{x}+b_j)
+\]
+使
+\begin{equation}
+\int_K|f(x)-f_k(x)|^2\,d\mu(x)
+\le \frac{C\,B(f)^2}{k}.
+\label{eq:barron-rate}
+\end{equation}
+常数 \(C\) 可依赖定义归一化、激活函数和有界域尺度，
+但证明不包含 \(\delta^{-d}\) 型网格计数。
+\end{theorem}
+
+式 \eqref{eq:barron-rate} 是\emph{平方} \(L^2(\mu)\) 误差，
+所以对应的 \(L^2\) 范数误差为
+\[
+\norm{f-f_k}_{L^2(\mu)}
+\le \frac{\sqrt C\,B(f)}{\sqrt{k}}.
+\]
+把这两个速率都写清楚十分重要：\(O(k^{-1})\) 与
+\(O(k^{-1/2})\) 分别描述平方误差和范数误差，并不矛盾。
+
+该结果没有宣称常数在所有意义上完全与维数无关。
+域半径、频谱半范数本身以及表示归一化都可能随维数变化。
+它真正避免的是式 \eqref{eq:curse} 中通过覆盖整个环境空间产生的显式指数网格因子。
+
+图 \ref{fig:barron-rates} 区分平方误差与范数误差，避免把
+\(O(k^{-1})\) 和 \(O(k^{-1/2})\) 错当成互相冲突的结论。
+\figRates
+
+\subsection{从无限宽积分到有限宽网络}
+
+Barron 证明的第一步，是利用傅里叶结构把目标改写为脊特征的积分。
+其抽象形式为
+\begin{equation}
+f(x)=\E_{\theta\sim\nu}
+\bigl[a(\theta)\phi_\theta(x)\bigr],
+\qquad
+\phi_\theta(x)=
+\sigma(\inner w x+b).
+\label{eq:infinite-width}
+\end{equation}
+参数 \(\theta\) 包含 \(w,b\) 以及必要的符号或尺度。
+式 \eqref{eq:infinite-width} 可视为无限宽网络：
+隐藏单元不再有限求和，而是按分布 \(\nu\) 求平均。
+不同激活需要不同积分表示，因而这里的等式依赖于相应技术条件；
+共同结构是目标属于有界脊特征集合的凸包或带符号凸包闭包。
+
+第二步从 \(\nu\) 中独立采样 \(k\) 个参数
+\(\theta_1,\ldots,\theta_k\)，用经验平均
+\[
+f_k(x)=\frac1k\sum_{j=1}^{k}
+a(\theta_j)\phi_{\theta_j}(x)
+\]
+近似期望。隐藏宽度 \(k\) 因而对应 Monte Carlo 样本数。
+其 \(1/k\) 平方误差来自 Hilbert 空间中的方差计算。
+
+图 \ref{fig:infinite-sampling} 展示从积分表示到有限网络的完整路径。
+\figInfiniteSampling
+
+\begin{lemma}[Maurey 型稀疏化]
+\label{lem:maurey}
+设 \(\mathcal H\) 是 Hilbert 空间，集合
+\(\mathcal S\subset\mathcal H\) 满足
+\(\sup_{v\in\mathcal S}\norm v_{\mathcal H}^2\le M^2\)。
+若 \(h\in\conv(\mathcal S)\)，则对任意 \(k\ge1\)，
+存在 \(v_1,\ldots,v_k\in\mathcal S\) 使
+\begin{equation}
+\norm{
+h-\frac1k\sum_{j=1}^{k}v_j
+}_{\mathcal H}^2
+\le\frac{M^2}{k}.
+\label{eq:maurey}
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+由 \(h\in\conv(\mathcal S)\)，可取支撑在 \(\mathcal S\) 上的随机向量
+\(V\)，使 \(\E V=h\)。令 \(V_1,\ldots,V_k\) 为独立副本，
+\(\overline V_k=k^{-1}\sum_{j=1}^kV_j\)。利用独立性和
+\(\E(h-V_j)=0\)，平方范数展开中的交叉项期望为零，因此
+\begin{align}
+\E\norm{h-\overline V_k}_{\mathcal H}^2
+&=\frac{1}{k^2}
+\sum_{j=1}^{k}\E\norm{h-V_j}_{\mathcal H}^2\\
+&=\frac1k\E\norm{h-V}_{\mathcal H}^2
+\le\frac1k\E\norm V_{\mathcal H}^2
+\le\frac{M^2}{k}.
+\end{align}
+平均误差不超过 \(M^2/k\)，故至少存在一个采样实现满足
+式 \eqref{eq:maurey}。
+\end{proof}
+
+图 \ref{fig:maurey-geometry} 把 \(h\in\conv(\mathcal S)\) 解释为原子分布的均值，
+采样后用有限原子的经验平均逼近该点。
+\figMaureyGeometry
+
+把 \(\mathcal H\) 取为 \(L^2(\mu)\)，把 \(V_j\) 取为归一化脊特征，
+经验平均就成为有限隐藏层。若积分表示带有一般符号系数，
+先按系数测度的总变差归一化，再应用同一论证。
+频谱一阶矩 \(B(f)\) 控制归一化所需的总尺度，
+Maurey 引理则提供 \(1/k\) 的平方误差，二者组合得到
+定理 \ref{thm:barron}。
+
+\subsection{频率尺度如何影响常数}
+
+\begin{example}[低频与高频]
+设 \(u\) 为单位向量。比较
+\[
+f(x)=\cos(2\pi u^\mathsf{T}x),
+\qquad
+g(x)=\cos(2\pi q\,u^\mathsf{T}x).
+\]
+前者的傅里叶质量集中在 \(\pm u\)，后者集中在 \(\pm qu\)。
+由于式 \eqref{eq:barron-norm} 使用
+\(\norm\omega_2\) 加权，后者的 Barron 量随 \(q\) 线性增长。
+\end{example}
+
+这不表示高频单正弦必然需要大型浅层网络；单个方向的正弦仍有简单表示。
+它说明定理 \ref{thm:barron} 的一般上界会因高频尺度而变差。
+Barron 类奖励频谱集中且低频质量占主导的目标，
+而不是对所有连续函数无条件给出同样常数。
+
+图 \ref{fig:frequency-comparison} 直接比较低频与高频振荡。
+\figFrequencyComparison
+
+\section{算法与实现视角}
+\label{sec:implementation}
+
+\subsection{理论构造的算法骨架}
+
+若已知目标的脊特征积分表示，有限宽近似可概括为：
+
+\begin{algorithmbox}[从无限宽表示构造有限宽网络]
+\begin{enumerate}
+  \item 构造或识别参数分布 \(\nu\) 和归一化系数，使目标具有
+        式 \eqref{eq:infinite-width} 的表示；
+  \item 从 \(\nu\) 独立采样 \(k\) 个隐藏参数；
+  \item 用样本平均初始化输出层系数；
+  \item 可选地固定隐藏层，只学习输出系数，或以该构造为初始化继续训练；
+  \item 在与定理一致的测度 \(\mu\) 下评估平方 \(L^2\) 误差。
+\end{enumerate}
+\end{algorithmbox}
+
+抽象张量流为：
+\begin{implementationbox}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+阶段 & 数学操作 & 张量形状\\
+\midrule
+输入批 & \(X\) & \([B,D]\)\\
+采样参数 & \(W,b\) & \([K,D]\), \([K]\)\\
+投影 & \(Z=XW^\mathsf{T}+b\) & \([B,K]\)\\
+脊特征 & \(\Phi=\sigma(Z)\) & \([B,K]\)\\
+加权平均 & \(\widehat f=\Phi a/K\) & \([B,1]\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{implementationbox}
+
+这里 \(K=k\) 是采样特征数。输出中的 \(1/K\) 可显式保留，
+也可吸收到系数 \(a\) 中；两种实现等价，但分析中必须保持归一化一致。
+投影成本为 \(O(BDK)\)，存储特征矩阵需要 \(O(BK)\) 空间。
+当 \(K\) 很大时，可分块生成特征并累加输出，降低峰值内存。
+
+图 \ref{fig:tensor-sampling} 以计算图形式重述这一张量流。
+\figTensorSampling
+
+\subsection{数值与统计注意事项}
+
+\begin{warningbox}[实现与统计边界]
+\begin{itemize}
+  \item \textbf{采样分布不可凭空获得。}
+  Barron 定理是存在性结果；真实任务通常不知道目标傅里叶变换，
+  也不知道证明中理想的 \(\nu\)。
+
+  \item \textbf{经验误差不等于定理中的总体积分。}
+  用有限验证集估计 \(L^2(\mu)\) 会再引入采样误差，
+  需要独立的泛化或浓缩分析。
+
+  \item \textbf{高频可能造成数值困难。}
+  大 \(\norm w\) 使预激活变化迅速；对 sigmoid 可能进入饱和区，
+  对有限精度计算也可能放大舍入和优化问题。
+
+  \item \textbf{广播和输出归一化必须明确。}
+  偏置沿批维广播，输出系数沿特征维归约。
+  忘记 \(1/K\) 不一定改变可表达函数类，但会改变参数尺度和理论常数。
+
+  \item \textbf{误差范数必须与任务匹配。}
+  平均平方误差不能保证最坏点误差、对抗鲁棒性或分布外性能。
+\end{itemize}
+\end{warningbox}
+
+\section{联系、局限与扩展}
+\label{sec:limits}
+
+\subsection{随机特征、核极限与均值场}
+
+Barron 构造与\TermRandomFeatures 具有直接联系：采样并固定
+\((w_j,b_j)\)，只训练输出系数，就得到对随机基函数的线性学习。
+无限宽积分也出现在其他理论中，但含义不同。
+神经切线核分析研究宽网络在初始化附近的线性化训练；
+均值场分析研究隐藏参数分布随训练时间的演化。
+同一个“宽度”参数在 Barron 理论中是积分的 Monte Carlo 样本数，
+在核理论中控制线性化近似，在均值场理论中则离散化参数分布。
+
+图 \ref{fig:width-meanings} 汇总同一架构参数在不同理论中的不同角色。
+\figWidthMeanings
+
+\subsection{深度与组合结构}
+
+浅层通用逼近说明宽度原则上足够，但不保证表示简洁。
+深层网络能够重用中间特征，对具有层次化或组合结构的目标，
+可能以远少于浅层网络的单元完成表示。
+深度分离结果构造了浅层表示需要指数规模、而深层表示保持紧凑的函数族
+\cite{telgarsky2016benefits,yarotsky2017error}。
+另一方面，在适当的 \(L^p\) 设置中，增加深度也可使相当窄的 ReLU 网络保持通用性。
+这些结果讨论的是架构规模效率，仍不自动给出可训练性。
+
+图 \ref{fig:depth-composition} 展示深层网络复用中间表示的组合结构。
+\figDepthComposition
+
+\subsection{三类结论不可混淆}
+
+\begin{enumerate}
+  \item \textbf{通用：}模型类增长后可以逼近任意目标；
+  \item \textbf{高效逼近：}对结构化目标，模型规模随精度和维数缓慢增长；
+  \item \textbf{可学习：}算法能从有限数据中找到这样的高效表示。
+\end{enumerate}
+
+通用逼近主要回答第一项，Barron 理论在频谱结构假设下回答第二项的一部分，
+第三项还需要优化动力学、样本复杂度、稳定性和隐式正则化工具。
+小训练误差也不蕴含鲁棒性、可解释性、公平性、迁移能力或分布偏移下的性能。
+
+图 \ref{fig:interpolation} 用示意曲线说明训练误差消失与测试性能之间没有由
+通用逼近定理直接决定的单调关系。
+\figInterpolation
+
+\section{总结}
+
+本章形成了三个层次的认识：
+
+\begin{summarybox}[本章三层结论]
+\begin{enumerate}
+  \item 单隐藏层非多项式激活网络在紧集连续函数空间中具有定性通用性；
+  \item 局部网格构造揭示了任意多维连续函数的指数级覆盖成本；
+  \item 对 Barron 半范数有限的频谱结构函数，无限宽脊特征积分可以通过
+        Maurey 稀疏化转化为有限网络，得到平方 \(L^2\) 误差 \(O(k^{-1})\)。
+\end{enumerate}
+\end{summarybox}
+
+逼近理论研究好网络是否存在以及需要多大规模。
+它既不决定训练算法会选择哪个网络，也不保证有限样本上的训练结果能够泛化。
+后续学习应分别引入优化理论、统计学习理论和深层组合表示，
+从而把“存在可表达函数”推进到“能够从数据中找到并可靠使用该函数”。
+
+图 \ref{fig:chapter-summary} 把全章逻辑压缩为一条从定性表达能力到结构化定量速率的主线。
+\figChapterSummary

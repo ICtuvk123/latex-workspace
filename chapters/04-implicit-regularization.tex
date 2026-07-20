@@ -1,0 +1,463 @@
+\chapter{隐式正则化}
+\label{chap:implicit-regularization}
+
+\begin{summarybox}[本章目标]
+本章把隐式正则化解释为优化路径对插值解的选择。我们将证明：
+欠定最小二乘从原点出发的欧氏梯度流选择最小 \(\ell_2\) 范数解；
+平方参数化 \(x=y^{\odot2}\) 改变诱导几何，并在小正初始化极限下选择非负最小
+\(\ell_1\) 解。Bregman 散度与镜像下降把这些现象统一为投影，
+并进一步连接稀疏恢复、最大间隔分类和矩阵低秩偏置。
+\end{summarybox}
+
+\section{选择问题}
+\label{sec:implicit-selection}
+
+前两章解释了优化器如何达到低训练误差以及如何改变到达路径。
+当模型高度过参数化时，很多参数向量可具有完全相同的经验损失；
+训练误差为零后，经验目标本身不再区分它们。但不同插值解可能具有不同范数、
+间隔、稀疏模式、秩和测试行为，训练算法因而提供了目标值之外的选择信息。
+
+\begin{definition}[隐式正则化]
+\label{def:implicit-regularization}
+即使目标函数中没有显式正则惩罚，训练算法、初始化、参数化和训练路径
+仍会对候选解产生偏好；这种偏好称为隐式正则化。
+\end{definition}
+
+图 \ref{fig:implicit-selection} 表示插值解集合中的选点。
+\BiasFigOne
+
+“隐式正则化”不保证良好泛化；它只表示算法仿佛偏好某类解。
+这种偏好是否与真实数据结构一致仍需另外判断。
+
+本章的组织原则分三步：参数化 \(w=g(\theta)\) 改变执行梯度下降的坐标；
+坐标在 \(w\)-空间诱导一种几何；当损失趋于零时，该几何常能刻画最终插值解。
+图 \ref{fig:implicit-principle} 概括这条主线。
+\cite{gunasekar2018implicit}
+\BiasFigTwo
+
+\section{贯穿全章的最小二乘模型}
+\label{sec:implicit-least-squares}
+
+考虑欠定且一致的最小二乘问题
+\[
+f(x)=\frac12\norm{Ax-b}_2^2,
+\qquad A\in\R^{n\times m},\quad n<m,
+\]
+并设
+\[
+\mathcal S=\{x\in\R^m:Ax=b\}\ne\varnothing.
+\]
+我们比较同一 \(x\)-空间损失的两种参数化：
+\[
+\text{线性参数化： }x\in\R^m,
+\qquad
+\text{平方参数化： }x=y^{\odot2}\in\R_{\ge0}^m.
+\]
+可行方程没有改变，梯度路径却会改变。这个一致性假设将“能否插值”和“选择哪个插值解”
+分离，使本章只研究后一个问题。
+
+\subsection{线性坐标与最小范数}
+
+从原点直接对 \(x\) 运行梯度流：
+\[
+x(0)=0,\qquad
+\dot x(t)=-A^\mathsf T(Ax(t)-b).
+\]
+因为每个速度向量都属于行空间 \(\operatorname{span}(A^\mathsf T)\)，
+\[
+x(t)=\int_0^t-A^\mathsf T(Ax(s)-b)\,ds
+\in\operatorname{span}(A^\mathsf T).
+\]
+而 \(\ker(A)\) 与行空间正交。任何两个可行点之差都在 \(\ker(A)\) 中，
+所以行空间内的唯一可行点就是原点到 \(\mathcal S\) 的正交投影。
+图 \ref{fig:minimum-norm-geometry} 给出该几何。
+\BiasFigThree
+
+\begin{lemma}[梯度流的最小范数偏置]
+\label{lem:minimum-norm-flow}
+设 \(Ax=b\) 一致，\(x(0)=0\)，且
+\[
+\dot x(t)=-A^\mathsf T(Ax(t)-b).
+\]
+若 \(x(t)\) 收敛到 \(\mathcal S\) 中一点，则
+\[
+x(t)\longrightarrow
+x^\dagger=\arg\min_{Ax=b}\norm{x}_2.
+\]
+\end{lemma}
+
+\begin{proof}
+对所有 \(t\)，\(\dot x(t)\in\operatorname{span}(A^\mathsf T)\)，且 \(x(0)=0\)，
+故 \(x(t)\) 始终在行空间。设极限为 \(x^\star\)，则
+\(Ax^\star=b\) 且 \(x^\star\in\operatorname{span}(A^\mathsf T)\)。
+任意其他可行点可写为 \(x^\star+z\)，其中 \(z\in\ker(A)\)。
+由正交性，
+\[
+\norm{x^\star+z}_2^2
+=\norm{x^\star}_2^2+\norm{z}_2^2,
+\]
+故 \(x^\star\) 是离原点最近的可行点。
+\end{proof}
+
+该结论以收敛到可行点为条件，刻画的是“到达后选择什么”，而不是一般性地保证到达。
+在线性最小二乘中，残差 \(r=Ax-b\) 满足
+\(\dot r=-AA^\mathsf Tr\)，在适当秩条件下可直接验证收敛。
+
+\begin{proposition}[消失岭极限]
+\label{prop:vanishing-ridge}
+对 \(\lambda>0\)，令
+\[
+x_\lambda
+=\arg\min_x
+\left\{\frac12\norm{Ax-b}_2^2+\frac{\lambda}{2}\norm{x}_2^2\right\}.
+\]
+若 \(Ax=b\) 一致，则 \(\lambda\downarrow0\) 时 \(x_\lambda\to x^\dagger\)。
+\end{proposition}
+
+\begin{proof}
+\[
+x_\lambda
+=(A^\mathsf TA+\lambda I)^{-1}A^\mathsf Tb
+=A^\mathsf T(AA^\mathsf T+\lambda I)^{-1}b.
+\]
+令 \(\lambda\downarrow0\)，得到 Moore--Penrose 最小范数解
+\(A^\mathsf T(AA^\mathsf T)^\dagger b\)。
+\end{proof}
+
+所以显式岭惩罚趋于零与无显式惩罚、从原点出发的梯度流选择同一插值解。
+图 \ref{fig:vanishing-ridge} 表示这种显式代理关系。
+\BiasFigFour
+
+\section{重新参数化会改变偏置}
+\label{sec:square-parameterization}
+
+令
+\[
+x=\operatorname{sq}(y)=y^{\odot2},\qquad
+\widetilde f(y)=\frac12\norm{Ay^{\odot2}-b}_2^2.
+\]
+\(x\) 被限制在非负正交象限；更重要的是，在 \(y\) 中的欧氏梯度流
+会在 \(x\) 中诱导非欧氏流。
+
+\begin{proposition}[平方映射诱导的流]
+\label{prop:square-induced-flow}
+令 \(D_y=\operatorname{diag}(y)\)、\(D_x=\operatorname{diag}(x)\)。
+若 \(\dot y=-\nabla_y\widetilde f(y)\)，则
+\[
+\dot y=-2D_yA^\mathsf T(Ax-b),
+\qquad
+\dot x=-4D_xA^\mathsf T(Ax-b).
+\]
+\end{proposition}
+
+\begin{proof}
+映射 \(y\mapsto y^{\odot2}\) 的 Jacobian 为 \(2D_y\)，故
+\[
+\nabla_y\widetilde f(y)
+=2D_yA^\mathsf T(Ay^{\odot2}-b).
+\]
+再对 \(x_i=y_i^2\) 求导：
+\[
+\dot x=2D_y\dot y
+=-4D_y^2A^\mathsf T(Ax-b)
+=-4D_xA^\mathsf T(Ax-b).
+\]
+\end{proof}
+
+因子 \(D_x\) 使小坐标移动缓慢；正坐标在连续时间中保持正。
+该预条件器不是手工设计的，而是由参数化通过链式法则产生。
+
+\begin{theorem}[小初始化的 \(\ell_1\) 偏置]
+\label{thm:square-l1-bias}
+从 \(x(0)=\alpha\mathbf1\) 的正初始化出发，设平方参数化梯度流收敛到
+零误差点 \(x^\star(\alpha)\)。在保证 Bregman 投影极限成立的标准正则条件下，
+当 \(\alpha\downarrow0\) 时，每个极限点都解
+\[
+\min_{x\ge0,\ Ax=b}\norm{x}_1.
+\]
+若该最小化问题解唯一，则 \(x^\star(\alpha)\) 收敛到该解。
+\end{theorem}
+
+直接在 \(x\) 中训练选择最小 \(\ell_2\) 插值解；在平方根坐标 \(y\) 中训练，
+则在小初始化极限下选择非负最小 \(\ell_1\) 插值解。改变的只有参数化。
+
+\subsection{范数几何与稀疏性}
+
+\(\ell_2\) 球是圆的，与仿射约束首次接触通常得到稠密点；
+\(\ell_1\) 球有沿坐标轴的尖角，首次接触常落在稀疏点。
+图 \ref{fig:norm-geometry} 给出这种几何直觉。
+\BiasFigFive
+
+\begin{example}[基追踪与压缩感知]
+\[
+\min_x\norm{x}_1\quad\text{s.t.}\quad Ax=b
+\]
+称为基追踪。在随机感知矩阵满足受限等距或相关不相干条件时，
+\(k\)-稀疏向量常可由量级为 \(k\log(m/k)\) 的随机线性观测恢复。
+没有这些矩阵条件时，\(\ell_1\) 并不保证恢复最稀疏解。
+\end{example}
+
+图 \ref{fig:sparse-signal} 表示少数大坐标构成的稀疏信号。
+\BiasFigSix
+
+\begin{example}[二维玩具问题]
+令 \(A=[1\ \ 2]\)、\(b=1\) 且 \(x\ge0\)。可行线段为
+\(x_1+2x_2=1\)。直接计算得
+\[
+\arg\min_{Ax=b}\norm{x}_2
+=\left(\frac15,\frac25\right),
+\qquad
+\arg\min_{\substack{Ax=b\\x\ge0}}\norm{x}_1
+=\left(0,\frac12\right).
+\]
+\(\ell_1\) 解落在坐标轴上，因此更稀疏。
+\end{example}
+\BiasFigSeven
+
+\section{镜像下降与 Bregman 几何}
+\label{sec:mirror-descent}
+
+普通梯度下降可写为近端形式
+\[
+x_{t+1}
+=\arg\min_x\left\{
+f(x_t)+\inner{\nabla f(x_t)}{x-x_t}
++\frac{1}{2\eta}\norm{x-x_t}_2^2
+\right\}.
+\]
+线性项追求下降，二次项限制一步不能走得过远，如图 \ref{fig:proximal-gd}。
+\BiasFigEight
+
+\begin{definition}[Bregman 散度]
+对可微严格凸函数 \(\phi\)，定义
+\[
+D_\phi(x,z)
+=\phi(x)-\phi(z)-\inner{\nabla\phi(z)}{x-z}.
+\]
+\end{definition}
+
+它是 \(\phi(x)\) 与 \(z\) 处切线在 \(x\) 处取值的差，如图
+\ref{fig:bregman-gap}。它非负，但通常不对称，也不满足三角不等式。
+若 \(\phi\) 二次可微，则局部有
+\[
+D_\phi(x,z)
+\approx\frac12(x-z)^\mathsf T\nabla^2\phi(z)(x-z),
+\]
+所以 Hessian 选择局部度量。
+\BiasFigNine
+
+\begin{definition}[镜像下降]
+\label{def:mirror-descent}
+\[
+x_{t+1}
+=\arg\min_x\left\{
+f(x_t)+\inner{\nabla f(x_t)}{x-x_t}
++\frac1\eta D_\phi(x,x_t)
+\right\}.
+\]
+\end{definition}
+
+\begin{lemma}[对偶空间更新]
+\label{lem:mirror-dual-update}
+若镜像下降子问题的解位于定义域内部，则
+\[
+\nabla\phi(x_{t+1})-\nabla\phi(x_t)
+=-\eta\nabla f(x_t).
+\]
+\end{lemma}
+
+\begin{proof}
+对镜像下降目标关于 \(x\) 求导，并在 \(x_{t+1}\) 处令梯度为零：
+\[
+\nabla f(x_t)
++\frac1\eta\bigl(\nabla\phi(x_{t+1})-\nabla\phi(x_t)\bigr)=0.
+\]
+\end{proof}
+
+欧氏镜像映射 \(\phi(x)=\norm{x}_2^2/2\) 恢复普通梯度下降。
+正正交象限上的熵映射
+\[
+\phi(x)=\sum_i x_i\log x_i-\sum_i x_i
+\]
+满足
+\[
+\nabla^2\phi(x)=\operatorname{diag}(1/x_i),
+\qquad
+D_\phi(x,z)
+=\sum_i x_i\log\frac{x_i}{z_i}-\sum_i x_i+\sum_i z_i.
+\]
+其离散更新具有乘法形式
+\[
+x_{t+1,i}=x_{t,i}\exp\bigl(-\eta[\nabla f(x_t)]_i\bigr),
+\]
+故正迭代点保持为正，小坐标的绝对移动代价很高。
+
+\section{作为隐式偏置的 Bregman 投影}
+\label{sec:bregman-projection}
+
+\begin{theorem}[Bregman 投影偏置]
+\label{thm:bregman-bias}
+设 \(f(x)=\norm{Ax-b}_2^2/2\)。若从 \(x_1\) 初始化的镜像下降
+收敛到可行点，且步长满足通常的收敛条件，则
+\[
+x_t\longrightarrow
+\arg\min_{Ax=b}D_\phi(x,x_1).
+\]
+\end{theorem}
+
+\begin{proof}[证明思路]
+令 \(g_t=\nabla\phi(x_t)\)。对偶更新累加得到
+\[
+g^\star-g_1
+=-\sum_{t\ge1}\eta_tA^\mathsf T(Ax_t-b)
+\in\operatorname{span}(A^\mathsf T).
+\]
+另一方面，
+\[
+\left.\nabla_xD_\phi(x,x_1)\right|_{x=x^\star}
+=\nabla\phi(x^\star)-\nabla\phi(x_1)
+=g^\star-g_1.
+\]
+该梯度属于仿射约束 \(Ax=b\) 的法空间，即满足约束投影问题的 KKT 条件；
+再由 \(D_\phi\) 对第一变量的凸性得到结论。
+\end{proof}
+
+图 \ref{fig:bregman-projection} 表示投影点的法向条件。
+\BiasFigTen
+
+\subsection{平方流等价于熵镜像流}
+
+熵映射有 \(\nabla^2\phi(x)=D_x^{-1}\)。连续镜像流为
+\[
+\dot x(t)
+=-\bigl(\nabla^2\phi(x(t))\bigr)^{-1}\nabla f(x(t))
+=-D_xA^\mathsf T(Ax-b).
+\]
+它与命题 \ref{prop:square-induced-flow} 的
+\[
+\dot x=-4D_xA^\mathsf T(Ax-b)
+\]
+只差常数时间缩放 \(4\)，所以两者遍历相同轨迹并选择同一极限点。
+
+\begin{lemma}[KL 投影的小初始化极限]
+\label{lem:kl-l1-limit}
+对熵 \(\phi\) 和初始化 \(x_1=\alpha\mathbf1\)，
+\[
+D_\phi(x,\alpha\mathbf1)
+=\sum_i x_i\log x_i
++\left(\log\frac1\alpha-1\right)\norm{x}_1
++\alpha m.
+\]
+\end{lemma}
+
+\begin{proof}
+从熵 Bregman 散度
+\[
+D_\phi(x,\alpha\mathbf1)
+=\sum_i x_i\log\frac{x_i}{\alpha}-\sum_i x_i+\sum_i\alpha
+\]
+展开对数即可。
+\end{proof}
+
+当 \(\alpha\downarrow0\) 时，\(\log(1/\alpha)-1\) 发散。
+在有界可行集上，熵项相对较低阶，故 KL 投影的极限趋于非负最小 \(\ell_1\) 解。
+极限顺序很重要：先对固定 \(\alpha>0\) 识别 Bregman 投影，再令初始化趋向正交象限边界。
+图 \ref{fig:square-entropy} 汇总平方参数化、熵镜像流与 \(\ell_1\) 选择。
+\BiasFigEleven
+
+\section{与深度学习的联系}
+\label{sec:implicit-deep-learning}
+
+神经网络高度重新参数化：相邻层可互相补偿尺度，特征在样本间共享，
+很多架构具有齐次性。平方映射的教训因此不限于最小二乘：
+改变坐标会改变优化器看到的几何，而几何可能编码范数、间隔、低秩或更复杂的架构偏置。
+图 \ref{fig:nn-interpolants} 表示同一预测器的多种参数配置。
+\BiasFigTwelve
+
+\subsection{线性分类与最大间隔}
+
+对 \(y_i\in\{-1,+1\}\)，若存在 \(a\) 使
+\(\operatorname{sign}(a^\mathsf Tx_i)=y_i\)，则数据线性可分。
+在归一化 \(\norm a_2=1\) 后，最大间隔分隔器最大化样本到决策边界的最小距离。
+
+\begin{theorem}[可分数据的隐式偏置]
+\label{thm:maximum-margin-bias}
+对线性可分数据和具有指数尾部的损失，例如
+\[
+L(a)=\sum_i\exp(-y_ia^\mathsf Tx_i),
+\]
+梯度下降或梯度流使 \(\norm{a(t)}_2\to\infty\)，但方向收敛：
+\[
+\frac{a(t)}{\norm{a(t)}_2}
+\longrightarrow
+\frac{a^\star}{\norm{a^\star}_2},
+\]
+其中 \(a^\star\) 是硬间隔 SVM 解。在指数损失情形，
+\[
+a(t)=a^\star\log t+O(\log\log t).
+\]
+\end{theorem}
+\cite{soudry2018implicit}
+
+损失没有有限极小点，参数尺度持续增长；真正有意义的是分类器方向。
+后期训练一边增加范数，一边缓慢旋转至最大间隔方向。
+图 \ref{fig:maximum-margin} 表示支持向量决定的间隔。
+\BiasFigThirteen
+
+最大间隔对可分分类的作用类似最小范数对线性回归的作用：
+它从无穷多个零训练误差预测器中选出一个几何上特殊的解。
+经典间隔界提示它可能具有统计意义，但仍不等于完整解释测试性能。
+
+\subsection{矩阵分解与低秩}
+
+正半定矩阵感知可写成
+\[
+X=YY^\mathsf T,\qquad
+\min_Y\sum_i\bigl(\mathcal L_i(YY^\mathsf T)-b_i\bigr)^2.
+\]
+训练变量是因子 \(Y\)，预测对象却是 \(X\)。分解自动保证 \(X\succeq0\)，
+并在正半定矩阵空间诱导非欧氏几何。
+
+因为正半定矩阵的核范数等于迹，人们自然猜测梯度流选择
+\[
+\arg\min_{\substack{X\succeq0\\\mathcal L_i(X)=b_i}}\norm X_*.
+\]
+在对角情形，该问题退化为平方参数化的非负 \(\ell_1\) 故事；
+在满足矩阵 RIP 的一些情形也有相关低秩恢复结果。
+但一般非交换情形下，普适核范数猜想并不成立：梯度流有时选择比核范数解更低秩的点。
+矩阵的特征向量可旋转、奇异子空间相互作用，而因子 \(Y\) 还包含在 \(X\) 中不可见的对称性，
+因此其诱导正则化比简单凸范数更微妙。
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+模型或更新 & 诱导几何 & 典型选择\\
+\midrule
+直接训练 \(x\) & 欧氏 & 最小 \(\ell_2\) 范数\\
+\(x=y^{\odot2}\) & 熵/KL & 非负最小 \(\ell_1\)\\
+\(X=YY^\mathsf T\) & 矩阵因子几何 & 低秩偏置\\
+可分线性模型 & 指数尾损失流 & 最大间隔\\
+齐次网络 & 尺度不变路径 & 范数或间隔偏置\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{限制与开放问题}
+
+\begin{warningbox}[适用边界]
+\begin{enumerate}
+  \item 很多选解定理以动力学确实收敛到插值解为条件，优化成功与选解是两个问题。
+  \item 熵几何在正正交象限边界奇异，时间、步长和初始化的极限顺序可能改变结论。
+  \item 随机性、有限步长、动量和自适应预条件器都会改变路径。
+  \item 深网偏置还依赖深度、齐次性、归一化、数据几何和优化器，
+        未必能由单一闭式范数完整概括。
+\end{enumerate}
+\end{warningbox}
+
+\begin{summarybox}[本章总结]
+欠定最小二乘中，从原点出发的欧氏梯度流选择最小 \(\ell_2\) 插值解；
+平方参数化诱导熵镜像流，并在小正初始化下趋向非负最小 \(\ell_1\) 解。
+镜像下降通过 Bregman 投影统一这些现象。同一思想还解释可分指数损失分类的最大间隔方向，
+并提示矩阵分解具有依赖因子几何的低秩偏置。插值不是单一终点，而是一个集合；
+优化算法选择集合中的点。
+\end{summarybox}

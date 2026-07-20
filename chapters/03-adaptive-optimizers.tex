@@ -1,0 +1,355 @@
+\chapter[自适应优化与 AdamW]{自适应优化、AdamW 与现代优化器}
+\label{chap:adaptive-optimizers}
+
+\begin{summarybox}[本章目标]
+本章把 SGD、AdaGrad、Adam、AMSGrad 与 AdamW 统一写成预条件随机下降，
+解释坐标自适应如何选择数据依赖的几何，并把这一选择连接到在线遗憾、隐式偏置
+以及大模型训练中的状态内存。最后比较 Adafactor、GaLore、Sophia、Lion、
+免日程方法、矩阵预条件和长短动量等现代方向。
+\end{summarybox}
+
+\section{优化器设计为何属于理论问题}
+\label{sec:optimizer-theory}
+
+上一章研究宽网络何时能够达到低训练误差；下一章将研究众多插值解中哪一个被算法选中。
+自适应优化位于两者之间：它改变下降所使用的度量、从噪声梯度提取统计量的方式，
+以及训练大模型所需的状态和通信成本。
+
+欧氏梯度下降把负梯度视为普通二范数下的最速下降方向。自适应方法则逐坐标、
+逐层甚至逐时刻改变这个范数。因此，即使看到完全相同的随机梯度，
+两个优化器也可能沿不同路径到达不同插值解，并产生不同的内存和调参成本。
+本章的经典路线依次来自 AdaGrad、Adam、AMSGrad 与 AdamW
+\cite{duchi2011adaptive,kingma2015adam,reddi2018convergence,loshchilov2019decoupled}。
+
+图 \ref{fig:opt-geometry-statistics} 和图 \ref{fig:opt-chapter-bridge}
+给出本章在全书中的位置。
+\OptFigOne
+\OptFigTwo
+
+\begin{definition}[预条件随机下降]
+\label{def:preconditioned-descent}
+设
+\[
+f(\theta)=\E_{\xi\sim\mathcal D}\ell(\theta;\xi),
+\qquad g_t\approx\nabla f(\theta_t).
+\]
+预条件随机下降具有形式
+\[
+\theta_{t+1}=\theta_t-\eta_tP_tg_t,\qquad P_t\succeq0.
+\]
+\(P_t\) 可以固定、数据依赖、对角、低秩或为更丰富的矩阵结构。
+\end{definition}
+
+SGD 对应 \(P_t=I\)。AdaGrad 与 Adam 使用依赖历史的对角矩阵；
+Shampoo 类方法使用层级矩阵结构；内存高效方法则近似这些统计量。
+若 \(P_t\succ0\)，方向 \(-P_tg_t\) 等价于局部二次问题
+\[
+\arg\min_{\Delta}
+\left\{\inner{g_t}{\Delta}
++\frac{1}{2\eta_t}\norm{\Delta}_{P_t^{-1}}^2\right\}.
+\]
+第一项要求下降，第二项用 \(P_t^{-1}\) 衡量移动代价。因此预条件器不是单纯改变学习率，
+而是在选择哪些方向昂贵、哪些方向便宜。图 \ref{fig:preconditioner-direction}
+和图 \ref{fig:optimizer-three-axes} 概括这种解释。
+\OptFigThree
+\OptFigFour
+
+\section{AdaGrad 与数据依赖几何}
+\label{sec:adagrad}
+
+\subsection{在线学习与遗憾}
+
+在线学习第 \(t\) 轮先选 \(\theta_t\)，再观察损失 \(\ell_t\) 及梯度
+\(g_t=\nabla\ell_t(\theta_t)\)。与事后最佳固定比较点 \(u\) 的差距称为遗憾：
+\[
+\mathcal R_T(u)=\sum_{t=1}^T\bigl(\ell_t(\theta_t)-\ell_t(u)\bigr).
+\]
+小遗憾表示整个决策序列接近事后最佳固定决策。该表述迫使算法只能用过去梯度决定当前尺度，
+如图 \ref{fig:history-step-size} 所示。
+\OptFigFive
+
+\begin{definition}[对角 AdaGrad]
+\label{def:adagrad}
+初始化 \(s_0=0\)。对 \(g_t\in\R^d\)，逐坐标计算
+\[
+s_t=s_{t-1}+g_t\odot g_t,\qquad
+\theta_{t+1}=\theta_t-\eta\frac{g_t}{\sqrt{s_t}+\varepsilon}.
+\]
+坐标 \(j\) 的有效学习率为
+\[
+\eta_{t,j}^{\mathrm{eff}}=\frac{\eta}{\sqrt{s_{t,j}}+\varepsilon}.
+\]
+\end{definition}
+
+频繁出现或幅值大的梯度会压低同一坐标的后续步长，而安静坐标保留较大步长。
+图 \ref{fig:adagrad-coordinate-rate} 显示这一逐坐标关系。
+\OptFigSix
+
+\begin{theorem}[AdaGrad 的坐标遗憾界]
+\label{thm:adagrad-regret}
+对凸的 \(G_\infty\)-Lipschitz 损失和直径为 \(D\) 的有界区域，
+对角 AdaGrad 满足如下量级的界：
+\[
+\mathcal R_T(u)
+\lesssim
+\frac{D^2}{\eta}
++\eta\sum_{j=1}^d
+\sqrt{\sum_{t=1}^Tg_{t,j}^2}.
+\]
+\end{theorem}
+
+这个界依赖实际观察到的坐标梯度历史，而不是只依赖 \(d,T\)。
+若只有少数坐标显著活动，右侧可远小于无结构最坏界。若仅知
+\(\norm{g_t}_2\le G\)，Cauchy--Schwarz 不等式给出
+\[
+\sum_{j=1}^d\sqrt{\sum_{t=1}^Tg_{t,j}^2}
+\le \sqrt{d\sum_{j,t}g_{t,j}^2}
+\le G\sqrt{dT},
+\]
+从而退化为熟悉的维数依赖。
+
+\begin{definition}[AdaGrad 度量]
+\[
+G_t=\operatorname{diag}(\sqrt{s_t}+\varepsilon),
+\qquad \norm{x}_{G_t}^2=x^\mathsf TG_tx.
+\]
+历史梯度大的方向在该范数下移动代价更高。
+\end{definition}
+
+图 \ref{fig:adagrad-metric} 表示度量随数据演化。
+\OptFigSeven
+
+\begin{example}[稀有但有预测力的特征]
+若 \(x_1\) 是频繁出现的噪声特征，而 \(x_2\) 很少出现却有预测力，
+全局学习率对二者对称。AdaGrad 可降低 \(x_1\) 方向的步长，
+同时为 \(x_2\) 保留较大步长，如图 \ref{fig:rare-feature}。
+\end{example}
+\OptFigEight
+
+AdaGrad 的经典理论主要针对凸或在线问题；对角缩放忽略参数相关性；
+而 \(s_t=\sum_{\tau\le t}g_\tau^{\odot2}\) 永不遗忘，长训练后可能过度保守。
+Adam 用指数记忆替代这种无限记忆。
+
+\section{Adam、AMSGrad 与 AdamW}
+\label{sec:adam-family}
+
+Adam 用一阶矩平滑方向，用二阶矩估计坐标尺度。参数 \(\beta_1,\beta_2\)
+对应约 \((1-\beta_1)^{-1}\)、\((1-\beta_2)^{-1}\) 步的有效记忆窗口。
+图 \ref{fig:adam-memory} 对比 Adam 的指数遗忘与 AdaGrad 的持续累积。
+\OptFigNine
+
+\begin{definition}[Adam]
+\label{def:adam}
+给定 \(\beta_1,\beta_2\in[0,1)\)，初始化 \(m_0=v_0=0\)：
+\begin{align}
+m_t&=\beta_1m_{t-1}+(1-\beta_1)g_t,\\
+v_t&=\beta_2v_{t-1}+(1-\beta_2)(g_t\odot g_t),\\
+\widehat m_t&=\frac{m_t}{1-\beta_1^t},
+\qquad
+\widehat v_t=\frac{v_t}{1-\beta_2^t},\\
+\theta_{t+1}&=\theta_t-\eta\frac{\widehat m_t}{\sqrt{\widehat v_t}+\varepsilon}.
+\end{align}
+\end{definition}
+
+偏差修正补偿移动平均从零开始的初始化偏差。例如平稳均值为 \(g\) 时，
+\(\E[m_t]=(1-\beta_1^t)g\)。方向主要由 \(\widehat m_t\) 决定，
+单位尺度主要由 \(\widehat v_t\) 决定。坐标有效学习率
+\[
+\eta_{t,j}^{\mathrm{eff}}
+=\frac{\eta}{\sqrt{\widehat v_{t,j}}+\varepsilon}
+\]
+见图 \ref{fig:adam-effective-rate}。
+\OptFigTen
+
+\begin{theorem}[Adam 可能不收敛（非正式）]
+存在简单的凸在线优化问题，使 Adam 的移动二阶矩造成非单调有效步长，
+迭代点不能收敛到最优解。
+\end{theorem}
+
+问题并非来自深网非凸性：指数记忆可能过快忘记过去的大梯度，
+使某坐标后来突然获得过大步长。
+
+\begin{definition}[AMSGrad]
+\[
+\widetilde v_t=\max(\widetilde v_{t-1},v_t)
+\]
+其中最大值逐坐标计算；更新分母使用 \(\widetilde v_t\)。
+\end{definition}
+
+运行最大值使分母不下降，从结构上修复上述问题，如图 \ref{fig:amsgrad-repair}。
+\OptFigEleven
+
+\subsection{解耦权重衰减}
+
+对 SGD，向目标加入 \(\lambda\norm{\theta}_2^2/2\) 得到
+\[
+\theta_{t+1}=(1-\eta\lambda)\theta_t-\eta g_t,
+\]
+与乘法权重衰减等价。对自适应方法，若把 \(\lambda\theta_t\) 放入梯度后再乘
+\(P_t\)，正则项也被逐坐标缩放：
+\[
+\theta_{t+1}
+=\theta_t-\eta P_t(g_t+\lambda\theta_t).
+\]
+这不再是统一的乘法收缩。
+
+\begin{definition}[AdamW]
+\label{def:adamw}
+AdamW 将两条路径分开：
+\[
+\theta_{t+1}
+=(1-\eta\lambda)\theta_t
+-\eta\frac{\widehat m_t}{\sqrt{\widehat v_t}+\varepsilon}.
+\]
+\end{definition}
+
+图 \ref{fig:adamw-decoupling} 表示损失梯度的自适应路径与参数收缩路径彼此独立。
+\OptFigTwelve
+
+\begin{implementationbox}[AdamW 的参数张量流与状态成本]
+对任意参数张量 \(\Theta\in\R^{d_1\times\cdots\times d_k}\)，梯度 \(G\)、
+一阶矩 \(M\) 和二阶矩 \(V\) 都保持相同形状。所有乘法、平方、开方和除法均逐元素执行，
+标量 \(\beta_1,\beta_2,\eta,\lambda,\varepsilon\) 广播到全部轴。若参数总数为 \(P\)，
+一次更新为 \(O(P)\) 时间；除参数和梯度外，AdamW 额外保存 \(M,V\)，约为 \(2P\)
+个状态元素。混合精度训练还可能保存高精度主权重。
+\end{implementationbox}
+
+\section{隐式偏置、尺度不变性与泛化}
+\label{sec:optimizer-bias}
+
+在过参数化问题中，同一训练目标可能有许多零误差解。优化器通过 \(P_t\)
+改变路径，因而改变所选解。图 \ref{fig:optimizer-interpolants} 表示这一点。
+\OptFigThirteen
+
+\begin{proposition}[边际价值现象（非正式）]
+存在学习问题，使自适应方法更快降低训练目标，却选择依赖偶然坐标尺度或虚假特征的解；
+适当的非自适应方法反而得到更好的测试规则。
+\end{proposition}
+\cite{wilson2017marginal}
+
+这并不说明自适应必然损害泛化。若有用结构本来就是坐标稀疏或各向异性的，
+自适应可能帮助；若坐标轴与稳定信号不对齐，它也可能放大捷径。
+图 \ref{fig:adaptivity-generalization} 概括这种条件性。
+\OptFigFourteen
+
+ReLU 的正齐次性给出尺度等价：
+\[
+a\sigma(w^\mathsf Tx)=(ca)\sigma((w/c)^\mathsf Tx),\qquad c>0.
+\]
+两组参数表示同一函数，却可产生不同坐标梯度和矩估计，
+如图 \ref{fig:scale-equivalence}。因此讨论优化器隐式偏置时必须同时指定参数化和归一化。
+\OptFigFifteen
+
+\begin{definition}[带度量的梯度流]
+\[
+\dot\theta(t)=-P(t)\nabla f(\theta(t)),\qquad P(t)\succeq0.
+\]
+\end{definition}
+
+\(P(t)=I\) 给出欧氏流；对角 \(P(t)\) 拉伸或压缩坐标；矩阵预条件器还可旋转方向。
+它们都能降低同一目标，却可选择不同插值点，如图 \ref{fig:metric-flow}。
+\OptFigSixteen
+
+\begin{warningbox}[泛化边界]
+自适应优化不会自动改善或恶化测试误差。它改变路径与选解；
+这种改变是否有益，取决于自适应坐标是否与数据中稳定的预测结构对齐。
+\end{warningbox}
+
+\section{Transformer 与大规模优化器状态}
+\label{sec:transformer-optimizer-state}
+
+Transformer 的嵌入、注意力投影、MLP、归一化参数和输出头具有不同梯度分布，
+单一 SGD 学习率难以同时调节。AdamW 提供逐坐标尺度并维持独立衰减规则，
+图 \ref{fig:transformer-groups} 表示这些异质参数组。
+\OptFigSeventeen
+
+大模型中的关键瓶颈是状态内存：
+\[
+\begin{array}{lll}
+\toprule
+\text{方法}&\text{额外状态}&\text{主要思想}\\
+\midrule
+\text{SGD+动量}&1\times&\text{保存一阶矩}\\
+\text{AdamW}&2\times&\text{保存一、二阶矩}\\
+\text{Adafactor}&\text{矩阵块次线性}&\text{分解二阶矩}\\
+\text{低秩状态方法}&\text{低秩}&\text{投影后保存状态}\\
+\bottomrule
+\end{array}
+\]
+
+\begin{remark}[Adam-mini]
+若结构化参数块中的坐标不需要各自独立的二阶矩学习率，可共享部分统计量，
+以较低分辨率换取状态节省。图 \ref{fig:adam-mini} 表示这一折中。
+\end{remark}
+\OptFigEighteen
+
+\begin{definition}[Adafactor 的矩分解]
+对矩阵参数 \(W\in\R^{r\times c}\)，以行统计 \(R\in\R^r\)
+和列统计 \(C\in\R^c\) 近似完整二阶矩
+\[
+V\approx\frac{RC^\mathsf T}{\operatorname{mean}(R)}.
+\]
+内存由 \(O(rc)\) 降为 \(O(r+c)\)。
+\end{definition}
+\OptFigNineteen
+
+该近似假定二阶矩主要由行列尺度解释；不规则坐标效应可能丢失。
+另一条路线假设重要梯度变化位于低维子空间：先投影梯度，在子空间保存状态，
+再恢复更新，并周期性刷新投影，如图 \ref{fig:galore}。
+\OptFigTwenty
+
+\section{现代优化器前沿}
+\label{sec:modern-optimizer-frontier}
+
+现代方法重新权衡曲率、状态、通信、日程和调参成本。
+
+\begin{remark}[Sophia]
+Sophia 使用廉价的对角 Hessian 或曲率估计缩放更新，并通过裁剪限制过激方向；
+它不是完整 Newton 法，而是获取部分曲率信息的折中。
+\end{remark}
+\OptFigTwentyOne
+
+Lion 类符号动量方法可写成
+\[
+\theta_{t+1}
+=\theta_t-\eta\,\operatorname{sgn}\bigl(\beta m_t+(1-\beta)g_t\bigr).
+\]
+它信任动量方向的符号并压缩幅值信息，状态较少，但学习率日程与动量需要承担更多尺度控制。
+\OptFigTwentyTwo
+
+免日程方法用平均迭代点或内部状态吸收一部分手工衰减曲线的作用；
+它减少的是日程设计负担，而不是消除超参数。图 \ref{fig:schedule-free} 表示其目标。
+\OptFigTwentyThree
+
+矩阵预条件器可利用层内相关结构，比对角 Adam 表达更丰富的几何，
+代价是更高的状态和每步计算，如图 \ref{fig:matrix-preconditioner}。
+\OptFigTwentyFour
+
+长短记忆动量同时维护
+\[
+m_t^{\rm fast}=\beta_fm_{t-1}^{\rm fast}+(1-\beta_f)g_t,\qquad
+m_t^{\rm slow}=\beta_sm_{t-1}^{\rm slow}+(1-\beta_s)g_t.
+\]
+快速分量响应局部变化，慢速分量跨长时间稳定方向。
+\OptFigTwentyFive
+
+优化器比较必须明确单位成本。减少达到目标损失的步数，不等于降低墙钟时间；
+减少状态可能增加调参；小模型优势也可能无法扩展。
+公平报告应包含调参协议、计算预算、内存、批大小、日程与模型规模。
+\OptFigTwentySix
+
+\section{本章总结}
+
+SGD 选择欧氏几何；AdaGrad 根据累计平方梯度选择数据依赖的坐标几何；
+Adam 用指数一、二阶矩替代无限记忆；AMSGrad 强制分母单调；
+AdamW 把参数衰减从自适应梯度路径中解耦。大模型进一步把内存、通信和调参稳定性
+变成理论对象，催生分解、低秩、符号、免日程、曲率和矩阵预条件方法。
+\OptFigTwentySeven
+
+\begin{summarybox}[关键结论]
+\begin{enumerate}
+  \item 自适应首先是在选择几何，而不只是“更快的 SGD”。
+  \item AdamW 分离了自适应损失梯度和统一权重衰减。
+  \item 在基础模型尺度，优化器状态、通信与公平调参是算法质量的一部分。
+\end{enumerate}
+\end{summarybox}

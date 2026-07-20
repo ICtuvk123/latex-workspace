@@ -1,0 +1,625 @@
+\chapter[优化、梯度流与 NTK]{优化、梯度流与神经切线核}
+\label{chap:optimization-ntk}
+
+\begin{summarybox}[本章目标]
+本章从“网络能否表示目标函数”转向“梯度法能否找到拟合训练数据的参数”。
+我们将有限训练集上的预测写成向量，推导最小二乘与神经网络的梯度流，
+并说明经验神经切线核（neural tangent kernel, NTK）如何控制训练误差的衰减。
+核心结论是：若宽网络在训练中只移动很小距离，使切线核始终保持正定，
+那么原本非凸的训练动力学在训练集上近似一个线性核方法。
+\end{summarybox}
+
+\section{从逼近问题转向优化问题}
+\label{sec:ntk-motivation}
+
+上一章研究模型类中是否存在一个接近目标函数的网络。本章开始研究另一个问题：
+给定有限训练集，梯度下降为什么可能在高度非凸、严重过参数化的网络中找到低训练误差解？
+
+NTK 理论提供了一个可严格分析的答案。与其直接追踪高维参数，
+不如追踪网络在全部训练样本上的预测向量。当网络足够宽且采用适当缩放时，
+参数在初始化附近只移动很小距离，网络映射因而接近其一阶泰勒展开。
+此时训练集上的非线性优化近似为具有固定特征的线性最小二乘问题
+\cite{jacot2018neural,lee2019wide,chizat2019lazy}。
+
+图 \ref{fig:ntk-route} 概括从凸优化走向 NTK 的路线；图 \ref{fig:ntk-spectrum}
+则提前展示贯穿全章的谱观点：核的最小正特征值对应最慢的可学习残差方向。
+\figNTKRoute
+\figNTKSpectrum
+
+\begin{warningbox}[结论边界]
+NTK 描述的是一个“惰性训练”区域：切线特征几乎不变，网络主要通过重新组合
+初始化时已有的特征完成拟合。它并不声称所有实际神经网络都处于这一状态，
+也不完整解释表征学习、迁移、鲁棒性或测试误差。
+\end{warningbox}
+
+\subsection{有限样本设定}
+
+固定训练集
+\[
+\{(x_i,y_i)\}_{i=1}^{N},
+\qquad w\in\R^p,
+\]
+并把网络在训练集上的输出收集为
+\[
+\bm f(w)=
+\begin{bmatrix}
+f(x_1;w)\\
+\vdots\\
+f(x_N;w)
+\end{bmatrix}\in\R^N,
+\qquad
+y=
+\begin{bmatrix}
+y_1\\
+\vdots\\
+y_N
+\end{bmatrix}\in\R^N.
+\]
+引入输出尺度 \(\alpha>0\)，令
+\[
+z(w)=\alpha\bm f(w),
+\qquad
+R(z)=\frac12\norm{z-y}_2^2.
+\]
+
+这里存在两个不同的空间。参数 \(w\) 位于可能极高维的 \(\R^p\)，
+预测 \(z(w)\) 则位于每个训练样本对应一个坐标的 \(\R^N\)。
+\(R(z)\) 关于 \(z\) 是凸二次函数，但由于 \(w\mapsto z(w)\) 非线性，
+\(R(z(w))\) 关于 \(w\) 通常非凸。
+
+图 \ref{fig:parameter-prediction} 表示两个空间的区别。参数轨迹可能弯曲且难以分析，
+但它诱导的有限维预测轨迹朝标签向量运动。
+\figParameterPrediction
+
+\begin{definition}[训练集雅可比矩阵]
+\label{def:training-jacobian}
+定义
+\[
+J(w)=
+\begin{bmatrix}
+\nabla_w f(x_1;w)^\mathsf T\\
+\vdots\\
+\nabla_w f(x_N;w)^\mathsf T
+\end{bmatrix}\in\R^{N\times p}.
+\]
+其第 \(i\) 行
+\(\phi_w(x_i)=\nabla_w f(x_i;w)\in\R^p\)
+称为样本 \(x_i\) 的切线特征。矩阵 \(J(w)\) 把参数微扰映射为训练集预测的
+一阶变化。
+\end{definition}
+
+\begin{implementationbox}[训练集预测、雅可比与核的张量流]
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+对象 & 数学操作 & 实现形状\\
+\midrule
+输入批 & \(X=(x_1,\ldots,x_N)\) & \([N,D]\)\\
+参数 & \(w\) 展平后的网络参数 & \([P]\)\\
+训练预测 & \(\bm f(w)\) & \([N]\)\\
+逐样本参数梯度 & \(J_{i,:}=\nabla_w f(x_i;w)^\mathsf T\) & \([N,P]\)\\
+经验 NTK & \(K=JJ^\mathsf T\) & \([N,N]\)\\
+残差更新 & \(-\alpha^2K(z-y)\) & \([N]\)\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{implementationbox}
+
+这里 \(N\) 是训练样本数，\(D\) 是输入维数，\(P=p\) 是参数总数。
+显式存储 \(J\) 需要 \(O(NP)\) 空间，直接形成 \(K\) 需要约 \(O(N^2P)\) 计算和
+\(O(N^2)\) 空间。实际自动微分可用 Jacobian--vector product 与
+vector--Jacobian product 计算 \(Kv=J(J^\mathsf Tv)\)，从而避免显式保存整个雅可比；
+批维对应样本轴，参数梯度在参数轴上作内积。
+
+\section{预备模型：最小二乘与梯度流}
+\label{sec:least-squares-flow}
+
+在进入神经网络之前，考虑
+\[
+\min_{u\in\R^p}F(u)
+=\frac12\norm{Au-b}_2^2,
+\qquad A\in\R^{N\times p},\quad b\in\R^N.
+\]
+其梯度与 Hessian 为
+\[
+\nabla F(u)=A^\mathsf T(Au-b),
+\qquad
+\nabla^2F(u)=A^\mathsf TA.
+\]
+即使 \(A^\mathsf TA\) 奇异、参数空间中存在多个最优解，
+训练残差仍可由输出空间中的 \(AA^\mathsf T\) 控制。
+
+若 \(A^\mathsf TA\succ0\)，则 \(F\) 强凸并有唯一极小点，如图
+\ref{fig:least-squares-geometry} 所示；若它奇异，参数空间可能有多个极小点，
+但输出空间中的可学习残差仍可收敛。
+\figLeastSquaresGeometry
+
+\subsection{残差动力学}
+
+令 \(r_t=Au_t-b\)。步长为 \(\eta\) 的梯度下降满足
+\[
+u_{t+1}=u_t-\eta A^\mathsf Tr_t,
+\]
+从而
+\[
+r_{t+1}
+=Au_{t+1}-b
+=r_t-\eta AA^\mathsf Tr_t.
+\]
+因此，参数更新由 \(A^\mathsf Tr_t\) 给出，而训练残差的更新由
+Gram 矩阵 \(AA^\mathsf T\) 给出。
+
+图 \ref{fig:least-squares-gram} 把这一变换写成数据流。参数数目 \(p\)
+不直接决定收敛速度，训练样本行向量构成的 Gram 矩阵才直接作用于残差。
+\figGramMatrix
+
+\begin{proposition}[最小二乘的连续时间残差流]
+\label{prop:least-squares-flow}
+最小二乘梯度流满足
+\[
+\dot r(t)=-AA^\mathsf Tr(t),
+\qquad
+r(t)=\exp(-AA^\mathsf Tt)r(0).
+\]
+若 \(AA^\mathsf T\succ0\)，则残差范数指数衰减。
+\end{proposition}
+
+\begin{proof}
+由
+\[
+\dot u(t)=-A^\mathsf T(Au(t)-b)=-A^\mathsf Tr(t)
+\]
+可得
+\[
+\dot r(t)=A\dot u(t)=-AA^\mathsf Tr(t).
+\]
+对 \(AA^\mathsf T=Q\Lambda Q^\mathsf T\) 作特征分解，并令
+\(\widetilde r=Q^\mathsf Tr\)，则
+\[
+\dot{\widetilde r}_i(t)=-\lambda_i\widetilde r_i(t),
+\qquad
+\widetilde r_i(t)=e^{-\lambda_it}\widetilde r_i(0).
+\]
+最小特征值对应最慢的残差方向。
+\end{proof}
+
+\begin{summarybox}[与 NTK 的对应关系]
+线性化神经网络重复完全相同的代数，只需作替换
+\[
+A\longleftrightarrow J(w_0),
+\qquad
+AA^\mathsf T\longleftrightarrow J(w_0)J(w_0)^\mathsf T.
+\]
+NTK 正是神经网络版的最小二乘 Gram 矩阵。
+\end{summarybox}
+
+\subsection{梯度下降、随机梯度下降、加速法与梯度流}
+
+对一般风险 \(R(w)\)，几种更新可概括为
+\begin{align*}
+\text{GD:}\quad&w_{t+1}=w_t-\eta\nabla R(w_t),\\
+\text{SGD:}\quad&w_{t+1}=w_t-\eta\nabla\ell_i(w_t),\\
+\text{AGD:}\quad&x_{t+1}=y_{t+1}+\mu(y_{t+1}-y_t),\\
+\text{Flow:}\quad&\dot w(t)=-\nabla R(w(t)).
+\end{align*}
+SGD 使用单个样本或小批量的带噪梯度；加速法利用过去迭代的信息，
+在凸问题中常能改善迭代复杂度。梯度流是步长趋于零时的连续时间理想化。它不是新的训练原则，
+但可以通过对风险求导直接揭示动力学结构。离散时间结论还需要控制步长，
+不过其中出现的谱量通常相同。
+
+图 \ref{fig:optimizer-paths} 强调不同方法即使面对相同目标也会沿不同路径前进；
+在非凸且有大量插值解时，路径还可能改变最终选择的解。
+\figOptimizerPaths
+
+\section{非凸性、过参数化与插值}
+
+神经网络的经验风险通常非凸，训练终点会依赖初始化、步长与随机噪声。
+在过参数化情形 \(p\gg N\) 中，插值方程
+\[
+f(x_i;w)=y_i,\qquad i=1,\ldots,N
+\]
+往往欠定，零训练误差参数可能构成高维集合。因此必须区分：
+
+\begin{enumerate}
+  \item 优化能否到达小经验风险；
+  \item 在许多插值解中，训练算法选择了哪一个。
+\end{enumerate}
+
+在固定核或惰性训练区域，第二个问题通常与核空间中的最小范数解有关；
+在特征学习区域，答案还取决于内部表示如何随训练改变。
+
+非凸性一方面意味着局部下降法没有一般性的全局最优保证；
+另一方面，过参数化又可能提供足够自由度，使训练集容易被插值。
+图 \ref{fig:nonconvex-landscape}、图 \ref{fig:interpolation-manifold}
+和图 \ref{fig:sharp-flat} 分别表示非凸地形、零风险解流形以及尖锐与平坦极小值。
+\figNonconvexLandscape
+\figInterpolationManifold
+\figSharpFlat
+
+本章希望建立的典型结论是：对固定的 \(N\) 个训练样本，若随机初始化网络足够宽，
+初始切线核良态且训练过程中保持稳定，则梯度流达到零训练误差。
+这里仍有三个限制：理论宽度界可能极大；核区域不等同于完整特征学习；
+由训练误差收敛推出测试误差还需要额外统计假设。
+
+\section{经验神经切线核}
+\label{sec:empirical-ntk}
+
+图 \ref{fig:lazy-feature} 先区分两种区域：NTK 区域允许参数变化，
+但要求切线特征近乎固定；特征学习区域则允许内部表示发生实质改变。
+\figLazyFeature
+
+\begin{definition}[经验神经切线核]
+\label{def:empirical-ntk}
+沿参数轨迹 \(w(t)\)，记 \(J_t=J(w(t))\)。经验 NTK 定义为
+\[
+K_t=J_tJ_t^\mathsf T\in\R^{N\times N},
+\]
+其中
+\[
+(K_t)_{ij}
+=\inner{\nabla_wf(x_i;w(t))}{\nabla_wf(x_j;w(t))}.
+\]
+\end{definition}
+
+\((K_t)_{ij}\) 较大，表示样本 \(x_i,x_j\) 的参数梯度相似：
+某个参数微扰若改变 \(x_i\) 上的预测，通常也会以相关方式改变 \(x_j\) 上的预测。
+整个矩阵的特征向量是训练残差的集体方向，特征值则衡量这些方向可被修正的速度。
+
+这是一个依赖训练样本、当前参数和参数化方式的有限矩阵。
+只有进一步对随机初始化取宽度极限，才会得到总体或无限宽核。
+
+\subsection{缩放梯度流}
+
+由
+\[
+z(t)=\alpha\bm f(w(t)),
+\qquad
+R(z)=\frac12\norm{z-y}_2^2
+\]
+可知 \(\nabla_zR=z-y\)。参数空间中的梯度流为
+\[
+\dot w(t)
+=-\nabla_wR(\alpha\bm f(w(t)))
+=-\alpha J_t^\mathsf T(z(t)-y).
+\]
+再对 \(z(t)\) 求导：
+\[
+\dot z(t)
+=\alpha J_t\dot w(t)
+=-\alpha^2J_tJ_t^\mathsf T(z(t)-y).
+\]
+定义缩放经验核
+\[
+\Phi(t)=\alpha^2J_tJ_t^\mathsf T,
+\]
+便得到预测空间方程
+\begin{equation}
+\boxed{\dot z(t)=-\Phi(t)(z(t)-y).}
+\label{eq:ntk-prediction-flow}
+\end{equation}
+
+式 \eqref{eq:ntk-prediction-flow} 与最小二乘残差流形式相同。
+唯一的非线性困难是 \(J_t\) 会随参数运动，因此 \(\Phi(t)\) 也可能变化。
+
+图 \ref{fig:tangent-linearization} 表示初始化点处的一阶近似。
+惰性训练的关键不是网络变成线性函数，而是轨迹只访问切线近似足够准确的邻域。
+\figTangentLinearization
+
+\subsection{在初始化处线性化}
+
+令 \(w_0=w(0)\)，并定义仿射近似
+\[
+\bm f_0(u)
+=\bm f(w_0)+J_0(u-w_0),
+\qquad J_0=J(w_0).
+\]
+冻结雅可比后的比较系统为
+\[
+\dot u(t)
+=-\alpha J_0^\mathsf T\bigl(\alpha\bm f_0(u(t))-y\bigr).
+\]
+它不是实践中必须另外训练的网络，而是用于比较真实非线性轨迹的数学模型。
+
+\begin{lemma}[线性化 NTK 流]
+\label{lem:linearized-ntk}
+令
+\[
+r_0(u)=\alpha\bm f_0(u)-y,
+\qquad K_0=J_0J_0^\mathsf T.
+\]
+则线性化流满足
+\[
+\frac{d}{dt}r_0(u(t))=-\alpha^2K_0r_0(u(t)).
+\]
+若 \(K_0\succ0\)，则 \(r_0(u(t))\) 指数趋于零。
+\end{lemma}
+
+\begin{proof}
+由于 \(\bm f_0\) 是仿射函数，
+\[
+\frac{d}{dt}r_0(u(t))
+=\alpha J_0\dot u(t)
+=-\alpha^2J_0J_0^\mathsf Tr_0(u(t)).
+\]
+\end{proof}
+
+在适当的随机初始化下，极宽网络的初始输出趋于高斯过程，
+经验切线核则集中到确定性极限核 \(K_\infty\)。
+前者描述初始化时的随机函数分布，后者描述梯度训练如何改变函数，
+二者回答的是不同问题。
+
+图 \ref{fig:empirical-gram} 展示经验 NTK 的构造，图 \ref{fig:gp-ntk-limits}
+则区分随机宽网络的两种极限。
+\figEmpiricalGram
+\figGPNTKLimits
+
+\section{收敛机制}
+\label{sec:ntk-convergence}
+
+\subsection{固定核的指数衰减}
+
+线性化系统具有显式解
+\[
+r(t)=e^{-\alpha^2K_0t}r(0).
+\]
+
+\begin{theorem}[线性化收敛]
+\label{thm:linearized-convergence}
+若
+\(\lambda_{\min}(K_0)\ge\sigma_{\min}>0\)，则
+\[
+\norm{r(t)}_2
+\le\norm{r(0)}_2e^{-\alpha^2\sigma_{\min}t},
+\]
+并且
+\[
+R(t)\le R(0)e^{-2\alpha^2\sigma_{\min}t}.
+\]
+\end{theorem}
+
+\begin{proof}
+将 \(K_0=Q\Lambda Q^\mathsf T\) 对角化。每个特征方向满足
+\[
+\dot{\widetilde r}_i(t)
+=-\alpha^2\lambda_i\widetilde r_i(t),
+\qquad
+\widetilde r_i(t)
+=e^{-\alpha^2\lambda_it}\widetilde r_i(0).
+\]
+利用所有 \(\lambda_i\ge\sigma_{\min}\) 即得结论。
+\end{proof}
+
+\subsection{移动核也可以收敛}
+
+真实网络不要求核完全固定；只要移动的核始终具有统一正定下界，
+同样的指数衰减仍然成立。
+
+\begin{lemma}[移动核下的风险衰减]
+\label{lem:moving-kernel-decay}
+若对所有 \(t\in[0,\tau]\) 都有
+\[
+\Phi(t)\succeq\lambda I,
+\]
+则
+\[
+R(z(t))\le R(z(0))e^{-2\lambda t},
+\qquad 0\le t\le\tau.
+\]
+\end{lemma}
+
+\begin{proof}
+由式 \eqref{eq:ntk-prediction-flow}，
+\begin{align*}
+\frac{d}{dt}R(z(t))
+&=\inner{\dot z(t)}{z(t)-y}\\
+&=-\inner{\Phi(t)(z(t)-y)}{z(t)-y}\\
+&\le-\lambda\norm{z(t)-y}_2^2
+=-2\lambda R(z(t)).
+\end{align*}
+应用 Grönwall 不等式即得结论。
+\end{proof}
+
+\begin{remark}[比较原理]
+上面的论证只使用了一维微分不等式：若
+\(\dot q(t)\le\beta(t)q(t)\)，则
+\[
+q(t)\le q(0)\exp\left(\int_0^t\beta(s)\,ds\right).
+\]
+因此无需显式求解非线性预测轨迹，只需控制核矩阵的下界。
+\end{remark}
+
+\subsection{参数运动与自举闭环}
+
+惰性训练论证还需证明参数不会远离初始化，否则雅可比可能显著变化。
+其逻辑看似循环：
+\[
+\text{核稳定}
+\Rightarrow\text{风险衰减}
+\Rightarrow\text{参数移动小}
+\Rightarrow\text{核稳定}.
+\]
+严格证明通常在一个最大时间区间上暂时假设核稳定，
+再由风险衰减推出一个更强的运动上界，从而把该区间延伸到整个训练过程。
+
+\begin{lemma}[轨迹长度上界]
+\label{lem:trajectory-length}
+令
+\[
+g(v)=\alpha\bm f(v),\qquad
+S(t)=\alpha J_t,\qquad
+\Phi(t)=S(t)S(t)^\mathsf T,
+\]
+并考虑
+\[
+\dot v(t)=-S(t)^\mathsf T(g(v(t))-y).
+\]
+若在 \([0,\tau]\) 上
+\[
+\lambda I\preceq\Phi(t)\preceq\lambda_{\max}I,
+\]
+则
+\[
+\norm{v(t)-v(0)}_2
+\le
+\frac{\sqrt{\lambda_{\max}}}{\lambda}
+\norm{g(v(0))-y}_2.
+\]
+\end{lemma}
+
+\begin{proof}
+先积分速度：
+\begin{align*}
+\norm{v(t)-v(0)}_2
+&\le\int_0^t\norm{\dot v(s)}_2\,ds\\
+&\le\sqrt{\lambda_{\max}}
+\int_0^t\norm{g(v(s))-y}_2\,ds.
+\end{align*}
+由核的下界和引理 \ref{lem:moving-kernel-decay}，
+\[
+\norm{g(v(s))-y}_2
+\le\norm{g(v(0))-y}_2e^{-\lambda s}.
+\]
+代回并使用
+\(\int_0^te^{-\lambda s}ds\le1/\lambda\)
+即可。
+\end{proof}
+
+特别地，若
+\[
+\alpha^2\sigma_{\min}I
+\preceq\Phi(t)
+\preceq\alpha^2\sigma_{\max}I,
+\]
+则
+\[
+R(\alpha\bm f(w(t)))
+\le
+R(\alpha\bm f(w(0)))
+e^{-2\alpha^2\sigma_{\min}t}
+\]
+且
+\[
+\norm{w(t)-w(0)}_2
+\le
+\frac{\sqrt{2\sigma_{\max}R(\alpha\bm f(w(0)))}}%
+{\alpha\sigma_{\min}}.
+\]
+增大 \(\alpha\) 一方面加快预测空间中的训练，
+另一方面减小参数空间中的运动，这正是惰性训练的缩放权衡。
+
+\begin{summarybox}[惰性训练证明模板]
+\begin{enumerate}
+  \item 证明初始化核 \(K_0\) 以高概率具有正定下界；
+  \item 证明只要 \(w\) 留在 \(w_0\) 附近，\(K(w)\) 就接近 \(K_0\)；
+  \item 由核下界证明风险指数衰减，并用轨迹长度上界证明 \(w\) 确实留在邻域内。
+\end{enumerate}
+三步构成自举闭环。
+\end{summarybox}
+
+图 \ref{fig:bootstrap-ntk} 把三步写成闭环。严格证明在最大稳定时间区间上
+暂时假设核良态，再用更强的运动上界排除该区间有限终止的可能。
+\figBootstrapNTK
+
+\section{随机特征、可学习特征与宽度}
+
+\subsection{随机特征模型}
+
+考虑
+\[
+f(x;a)=\frac1{\sqrt m}\sum_{r=1}^ma_r
+\sigma(b_r^\mathsf Tx),
+\]
+其中隐藏权重 \(b_r\) 随机初始化后固定，只训练输出系数 \(a_r\)。
+其特征矩阵为
+\[
+\Psi_{ir}=\frac1{\sqrt m}\sigma(b_r^\mathsf Tx_i).
+\]
+训练该模型就是关于 \(a\) 的线性最小二乘。随着 \(m\) 增大，
+\(\Psi\Psi^\mathsf T\) 会集中到对随机隐藏权重取平均所得的核。
+因为 \(b_r\) 不动，这一模型没有特征学习。
+
+图 \ref{fig:random-features} 显示参数依赖：输入经过固定随机隐藏层，
+训练只改变从隐藏特征到输出的线性系数。
+\figRandomFeatures
+
+若两层网络的隐藏权重也参与训练，
+\[
+f(x;w)=\frac1{\sqrt m}\sum_{r=1}^ma_r\sigma(b_r^\mathsf Tx),
+\]
+则初始切线核可分成
+\[
+K_0(x,x')=K_a(x,x')+K_b(x,x').
+\]
+\(K_a\) 来自输出权重变化，\(K_b\) 来自隐藏权重变化。
+NTK 虽然包含两类参数的一阶切线方向，但在惰性区域中，这些方向本身几乎不变；
+超出该区域后，必须追踪表示如何适应数据。
+
+\subsection{宽度为何像一个稳定尺度}
+
+标准的 \(1/\sqrt m\) 归一化使随机网络的输出方差在宽度变化时保持常数量级，
+同时让每个神经元对总输出只贡献很小部分。宽度增加带来两个效果：
+
+\begin{enumerate}
+  \item 大量近似独立的切线特征使初始经验核集中到确定性极限；
+  \item 为实现同样的预测变化，每个参数只需移动更小距离，切线特征因而更稳定。
+\end{enumerate}
+
+这给出常见启发式：
+\[
+\text{大宽度与适当缩放}
+\Rightarrow
+\text{小参数运动}
+\Rightarrow
+\text{稳定 NTK}.
+\]
+这不是自动成立的等式；具体宽度要求、初始化尺度与激活条件仍需逐模型证明。
+
+对全连接层，常用的方差保持参数化写成
+\[
+x\longmapsto A_i x+b_i,\qquad A_i=\frac{1}{\sqrt{n_i}}W_i,
+\]
+其中初始化时 \(W_i\) 的元素为独立标准高斯变量。
+\(1/\sqrt{n_i}\) 让激活方差保持在常数量级，也让单个神经元的影响随宽度减小。
+图 \ref{fig:width-duplication} 用复制特征解释宽度带来的平均与集中。
+\figWidthDuplication
+
+\subsection{核回归视角}
+
+若训练核固定为 \(K_0\)，则
+\[
+z(t)-y=e^{-\alpha^2K_0t}(z(0)-y).
+\]
+当 \(t\to\infty\) 时，训练预测趋向标签。在固定核对应的再生核 Hilbert 空间中，
+相应函数解具有最小范数的隐式偏置。因此，在这个区域里，
+过参数化神经网络训练可以被理解为核回归。
+
+图 \ref{fig:kernel-residual} 从残差曲线再次显示条件数的作用：
+病态核的小特征值会留下长时间衰减的慢模态。
+\figKernelResidual
+
+\section{NTK 解释了什么，又遗漏了什么}
+
+NTK 理论解释了：
+
+\begin{itemize}
+  \item 为什么足够宽的随机网络能够拟合某些有限训练集；
+  \item 为什么最小二乘的残差流会在神经网络训练中重新出现；
+  \item 为什么经验 NTK 的最小特征值控制最慢的训练方向；
+  \item 为什么宽度、缩放与小参数运动能够使非线性训练接近线性核动力学。
+\end{itemize}
+
+它没有完整解释：
+
+\begin{itemize}
+  \item 有限宽网络中显著的内部表征变化；
+  \item 跨任务迁移、不变性、鲁棒性与数据依赖的特征形成；
+  \item 仅由训练误差收敛推出测试误差或泛化性能。
+\end{itemize}
+
+\begin{summarybox}[本章主线]
+经验 NTK 把有限样本训练写成预测空间动力学。在线性化区域，
+残差由固定 Gram 矩阵 \(K_0=J_0J_0^\mathsf T\) 控制；
+对真实网络，只要移动核始终保持正定，风险同样指数衰减。
+宽网络惰性训练证明通过“小参数运动 \(\leftrightarrow\) 核稳定”的自举闭环，
+把非凸参数化转化为可分析的核方法。
+\end{summarybox}
